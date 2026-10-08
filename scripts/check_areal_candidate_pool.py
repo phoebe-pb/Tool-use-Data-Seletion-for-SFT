@@ -81,7 +81,8 @@ def summarize(values):
 def make_report(stats, distribution, outcomes):
     domains = [*EXPECTED, "Overall"]
     lines = [
-        "# AReaL Candidate Pool", "",
+        "# Identify potential confounders for a fair selector-level comparison.", "",
+        "**Why this matters:** To separate the effect of selector from the effect of training volume.", "",
         "Final trajectory candidate pool after removing the 20 exact Telecom task-ID overlaps with the official Tau2 v1.0.1 `base` evaluation split.",
         "", "## Pool summary", "",
         "| Domain | Trajectories | Released SFT rows | Mean rows / trajectory |",
@@ -109,10 +110,8 @@ def make_report(stats, distribution, outcomes):
     overall = stats["Overall"]
     lines += [
         "", "## Interpretation", "",
-        f"- Trajectories represent {overall['min']}–{overall['max']} released SFT rows (median {overall['median']:g}); a fixed trajectory-count budget can yield materially different numbers of training examples.",
-        "- Report selected released-SFT-row totals alongside trajectory counts when comparing selectors, including any differences in domain composition.",
-        "- Outcome rates differ substantially across domains, especially Telecom, so selector comparisons should control or report domain composition.",
-        "- Supervised-token counts will be checked only after the final Qwen3 SFT preprocessing and loss mask are fixed.",
+        "1. **Training-volume confounder:** Different trajectories contribute different amounts of SFT supervision.",
+        "2. **Domain-composition confounder:** Outcome distribution differs strongly across domains.",
     ]
     return "\n".join(lines) + "\n"
 
