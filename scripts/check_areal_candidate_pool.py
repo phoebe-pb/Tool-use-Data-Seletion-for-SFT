@@ -99,21 +99,19 @@ def make_report(stats, distribution, outcomes):
     for domain in domains:
         s = stats[domain]
         lines.append(f"| {domain} | {s['min']} | {s['p25']:g} | {s['median']:g} | {s['mean']:.2f} | {s['p75']:g} | {s['max']} |")
-    lines += ["", "## Distribution", "",
-              "| Released SFT rows / trajectory | Trajectories | Percentage |",
-              "|---|---:|---:|"]
-    for label, count in distribution.items():
-        lines.append(f"| {label} | {count} | {100 * count / stats['Overall']['trajectories']:.2f}% |")
-    lines += ["", "## Outcome", "",
-              "Trajectory-level labels use `metadata.correct` (1 = correct; 0 = incorrect).",
-              "", "| Domain | Correct | Incorrect |", "|---|---:|---:|"]
+    lines += ["", "## Trajectory outcome distribution", "",
+              "Trajectory-level outcome uses `metadata.correct` (1 = correct, 0 = incorrect).",
+              "", "| Domain | Correct trajectories | Incorrect trajectories | Correct rate |", "|---|---:|---:|---:|"]
     for domain in domains:
-        lines.append(f"| {domain} | {outcomes[domain][1]} | {outcomes[domain][0]} |")
+        correct, incorrect = outcomes[domain][1], outcomes[domain][0]
+        correct_rate = correct / (correct + incorrect) * 100
+        lines.append(f"| {domain} | {correct} | {incorrect} | {correct_rate:.1f}% |")
     overall = stats["Overall"]
     lines += [
         "", "## Interpretation", "",
         f"- Trajectories represent {overall['min']}–{overall['max']} released SFT rows (median {overall['median']:g}); a fixed trajectory-count budget can yield materially different numbers of training examples.",
         "- Report selected released-SFT-row totals alongside trajectory counts when comparing selectors, including any differences in domain composition.",
+        "- Outcome rates differ substantially across domains, especially Telecom, so selector comparisons should control or report domain composition.",
         "- Supervised-token counts will be checked only after the final Qwen3 SFT preprocessing and loss mask are fixed.",
     ]
     return "\n".join(lines) + "\n"

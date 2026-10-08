@@ -22,30 +22,20 @@ Percentiles use linear interpolation at zero-based position `(n - 1) × p` in th
 | Telecom | 5 | 15 | 18 | 18.84 | 23 | 44 |
 | Overall | 2 | 9 | 12 | 13.42 | 16 | 44 |
 
-## Distribution
+## Trajectory outcome distribution
 
-| Released SFT rows / trajectory | Trajectories | Percentage |
-|---|---:|---:|
-| 1–5 | 20 | 0.81% |
-| 6–10 | 825 | 33.28% |
-| 11–15 | 898 | 36.22% |
-| 16–20 | 494 | 19.93% |
-| 21–30 | 223 | 9.00% |
-| >30 | 19 | 0.77% |
+Trajectory-level outcome uses `metadata.correct` (1 = correct, 0 = incorrect).
 
-## Outcome
-
-Trajectory-level labels use `metadata.correct` (1 = correct; 0 = incorrect).
-
-| Domain | Correct | Incorrect |
-|---|---:|---:|
-| Airline | 880 | 119 |
-| Retail | 992 | 8 |
-| Telecom | 164 | 316 |
-| Overall | 2036 | 443 |
+| Domain | Correct trajectories | Incorrect trajectories | Correct rate |
+|---|---:|---:|---:|
+| Airline | 880 | 119 | 88.1% |
+| Retail | 992 | 8 | 99.2% |
+| Telecom | 164 | 316 | 34.2% |
+| Overall | 2036 | 443 | 82.1% |
 
 ## Interpretation
 
 - Trajectories represent 2–44 released SFT rows (median 12); a fixed trajectory-count budget can yield materially different numbers of training examples.
 - Report selected released-SFT-row totals alongside trajectory counts when comparing selectors, including any differences in domain composition.
+- Outcome rates differ substantially across domains, especially Telecom, so selector comparisons should control or report domain composition.
 - Supervised-token counts will be checked only after the final Qwen3 SFT preprocessing and loss mask are fixed.
