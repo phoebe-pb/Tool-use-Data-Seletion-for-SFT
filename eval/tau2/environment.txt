@@ -1,6 +1,0 @@
-Tau2 git commit: 7856a831711c4c825ec9a1a944c243389b0d0ecf
-Python version: 3.12.3
-pip version: 24.0
-Installed Tau2 package version: 0.2.1.dev0
-Python executable: /home/than0306/pb/.venv-tau2/bin/python
-tau2 import path: /home/than0306/pb/.venv-tau2/lib/python3.12/site-packages/tau2/__init__.py
