@@ -2,11 +2,13 @@
 
 Tau2 `v1.0.1` · commit `fc0055dc4e0a316c3f83133267fbd6faaa770992`
 
+Comparison target: official Tau2 v1.0.1 `base` evaluation split.
+
 | Domain | Comparison | Result |
 |---|---|---|
 | Telecom | AReaL `metadata.task_id` vs Tau2 `Task.id` | 20 / 114 exact overlaps; 94 clean |
-| Retail | `reason_for_call` exact / normalized exact | 0 / 0 |
-| Airline | `reason_for_call` exact / normalized exact | 0 / 0 |
+| Retail | AReaL `metadata.reason_for_call` vs Tau2 `base` `user_scenario.instructions.reason_for_call` (exact / normalized exact) | 0 / 0 |
+| Airline | AReaL `metadata.reason_for_call` vs Tau2 `base` `user_scenario.instructions.reason_for_call` (exact / normalized exact) | 0 / 0 |
 
 ## Interpretation
 

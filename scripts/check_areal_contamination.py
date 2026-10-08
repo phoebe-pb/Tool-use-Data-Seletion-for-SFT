@@ -149,11 +149,13 @@ def make_report(tasks, overlaps, identity, text_results):
         "",
         f"Tau2 `{tag}` · commit `{commit}`",
         "",
+        "Comparison target: official Tau2 v1.0.1 `base` evaluation split.",
+        "",
         "| Domain | Comparison | Result |",
         "|---|---|---|",
         f"| Telecom | AReaL `metadata.task_id` vs Tau2 `Task.id` | {len(overlaps)} / {base_count} exact overlaps; {clean_count} clean |",
         *[
-            f"| {d.title()} | `reason_for_call` exact / normalized exact | {exact} / {normalized} |"
+            f"| {d.title()} | AReaL `metadata.reason_for_call` vs Tau2 `base` `user_scenario.instructions.reason_for_call` (exact / normalized exact) | {exact} / {normalized} |"
             for d, (exact, normalized) in text_results.items()
         ],
         "",
