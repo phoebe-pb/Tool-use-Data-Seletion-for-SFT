@@ -1,0 +1,5 @@
+/.cache/
+/.venv/
+/.venv-tau2/
+__pycache__/
+*.py[cod]
