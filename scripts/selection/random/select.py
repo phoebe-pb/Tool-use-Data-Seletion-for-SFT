@@ -13,7 +13,7 @@ import random
 
 
 DEFAULT_INPUT = (
-    Path(__file__).resolve().parents[2] / "data/processed/areal/trajectories.jsonl"
+    Path(__file__).resolve().parents[3] / "data/processed/areal/trajectories.jsonl"
 )
 V1_DOMAINS = ("Airline", "Retail")
 
