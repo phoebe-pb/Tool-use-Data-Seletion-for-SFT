@@ -111,12 +111,6 @@ def make_report(stats, distribution, outcomes):
         lines.append(f"| {domain} | {outcomes[domain][1]} | {outcomes[domain][0]} |")
     overall = stats["Overall"]
     lines += [
-        "", "## Basic checks", "", "| Check | Result |", "|---|---|",
-        "| Unique source_dialog_id | PASS |",
-        "| Processed IDs found in raw data | PASS |",
-        "| Final trajectory count (total and domains) | PASS |",
-        "| Final schema | PASS |",
-        "| All matching raw SFT rows counted | PASS |",
         "", "## Interpretation", "",
         f"- Trajectories represent {overall['min']}–{overall['max']} released SFT rows (median {overall['median']:g}); a fixed trajectory-count budget can yield materially different numbers of training examples.",
         "- Report selected released-SFT-row totals alongside trajectory counts when comparing selectors, including any differences in domain composition.",

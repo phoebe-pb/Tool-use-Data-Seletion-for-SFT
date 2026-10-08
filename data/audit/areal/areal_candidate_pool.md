@@ -44,16 +44,6 @@ Trajectory-level labels use `metadata.correct` (1 = correct; 0 = incorrect).
 | Telecom | 164 | 316 |
 | Overall | 2036 | 443 |
 
-## Basic checks
-
-| Check | Result |
-|---|---|
-| Unique source_dialog_id | PASS |
-| Processed IDs found in raw data | PASS |
-| Final trajectory count (total and domains) | PASS |
-| Final schema | PASS |
-| All matching raw SFT rows counted | PASS |
-
 ## Interpretation
 
 - Trajectories represent 2–44 released SFT rows (median 12); a fixed trajectory-count budget can yield materially different numbers of training examples.
