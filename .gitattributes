@@ -3,3 +3,4 @@ data/**/*.jsonl filter=lfs diff=lfs merge=lfs -text
 
 # Reproducible selected SFT data is generated locally, outside Git LFS.
 data/selected/**/*_sft.jsonl !filter !diff !merge !text
+artifacts/**/*.safetensors filter=lfs diff=lfs merge=lfs -text

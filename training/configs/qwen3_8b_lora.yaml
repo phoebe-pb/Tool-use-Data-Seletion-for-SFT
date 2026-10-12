@@ -20,6 +20,7 @@ training:
   warmup_ratio: 0.05
   lr_scheduler_type: cosine
   bf16: true
+  save_total_limit: 1
 runtime:
   gradient_checkpointing: true
   truncation: false
