@@ -26,4 +26,4 @@ runtime:
   packing: false
   auto_find_batch_size: false
   logging_steps: 1
-  save_steps: 500
+  save_steps: 50
