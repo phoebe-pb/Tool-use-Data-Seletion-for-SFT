@@ -88,7 +88,7 @@ metadata_fields = {
 
 
 started = time.perf_counter()
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 source = root / "data/raw/areal/tau2_sft_train.jsonl"
 parser = argparse.ArgumentParser(description="Build final Airline/Retail/Telecom candidates directly from raw AReaL, excluding exact official Telecom base overlaps.")
 parser.add_argument("--output", type=Path, default=root / "data/processed/areal/trajectories.jsonl")
