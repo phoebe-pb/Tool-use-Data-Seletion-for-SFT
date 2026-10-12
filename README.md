@@ -21,3 +21,5 @@ Tau2 evaluation uses a separate environment pinned to:
 `fc0055dc4e0a316c3f83133267fbd6faaa770992`
 
 The pinned checkout is located at `third_party/tau2-bench-v1.0.1/`. Its `pyproject.toml` and `uv.lock` are the source of truth for evaluation dependencies.
+
+Selected SFT JSONL files are generated artifacts, reproduced locally from committed selected trajectory IDs using the existing selection/mapping pipeline (`scripts/preprocessing/filter_areal_sft_by_selected_ids.py`).

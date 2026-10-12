@@ -5,5 +5,11 @@
 __pycache__/
 *.py[cod]
 
+# Reproducible selected data and temporary timing subsets.
+data/selected/**/*_sft.jsonl
+data/selected/**/*_timing*.jsonl
+
 # Local training and experiment outputs.
 /outputs/
+/checkpoints/
+/logs/
