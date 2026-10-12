@@ -24,4 +24,4 @@ Zero exact-text overlap for Airline/Retail does not prove complete absence of sc
 - Retail/Airline: compare AReaL `metadata.reason_for_call` with official `user_scenario.instructions.reason_for_call`.
 - Normalization: Unicode NFC + lowercase + trim/collapse whitespace.
 
-Reproduce: `python3 scripts/check_areal_contamination.py --write-report` (Python 3.11+ and Git). Recompute Telecom IDs from source inputs using `--print-overlap-telecom-ids` or `--print-clean-telecom-ids`.
+Reproduce: `python3 scripts/audit/check_areal_contamination.py --write-report` (Python 3.11+ and Git). Recompute Telecom IDs from source inputs using `--print-overlap-telecom-ids` or `--print-clean-telecom-ids`.

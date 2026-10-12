@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data/raw/areal/tau2_sft_train.jsonl"
 PROCESSED = ROOT / "data/processed/areal/trajectories.jsonl"
 REPORT = ROOT / "data/audit/areal/areal_candidate_pool.md"

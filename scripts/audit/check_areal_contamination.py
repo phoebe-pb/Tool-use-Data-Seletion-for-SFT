@@ -16,7 +16,7 @@ from pathlib import Path
 
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 TAG = "v1.0.1"
 COMMIT = "fc0055dc4e0a316c3f83133267fbd6faaa770992"
 REPO = "https://github.com/sierra-research/tau2-bench"
@@ -182,7 +182,7 @@ def make_report(tasks, overlaps, identity, text_results):
         "- Retail/Airline: compare AReaL `metadata.reason_for_call` with official `user_scenario.instructions.reason_for_call`.",
         "- Normalization: Unicode NFC + lowercase + trim/collapse whitespace.",
         "",
-        "Reproduce: `python3 scripts/check_areal_contamination.py --write-report` (Python 3.11+ and Git). Recompute Telecom IDs from source inputs using `--print-overlap-telecom-ids` or `--print-clean-telecom-ids`.",
+        "Reproduce: `python3 scripts/audit/check_areal_contamination.py --write-report` (Python 3.11+ and Git). Recompute Telecom IDs from source inputs using `--print-overlap-telecom-ids` or `--print-clean-telecom-ids`.",
     ]
     return "\n".join(lines) + "\n"
 
