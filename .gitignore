@@ -1,5 +1,9 @@
 /.cache/
 /.venv/
+/.venv-sft/
 /.venv-tau2/
 __pycache__/
 *.py[cod]
+
+# Local training and experiment outputs.
+/outputs/
