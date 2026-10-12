@@ -5,7 +5,7 @@
 Run from the repo root with the image's CUDA-compatible PyTorch (verified: Python 3.12, PyTorch 2.8.0+cu128, RTX PRO 6000 96GB). `--system-site-packages` reuses that PyTorch; do not install flash-attn.
 
 ```bash
-python -m venv --system-site-packages .venv-sft
+python3 -m venv --system-site-packages .venv-sft
 source .venv-sft/bin/activate
 python -m pip install -r requirements-train.txt
 python -c 'import training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
