@@ -1,0 +1,39 @@
+{
+  "status": "completed",
+  "error": null,
+  "completed_optimizer_steps": 111,
+  "finite_loss": true,
+  "last_loss": 0.035173460841178894,
+  "completed_micro_batch_examples": 3504,
+  "stable_steps_measured": 20,
+  "excluded_initial_steps": 6,
+  "mean_seconds_per_optimizer_step": 57.517184718092906,
+  "median_seconds_per_optimizer_step": 62.942980534397066,
+  "estimated_seconds_per_epoch": 2128.1358345694375,
+  "estimated_seconds_all_epochs": 6384.407503708313,
+  "estimate_note": "Approximate; sequence lengths and final accumulation groups vary. Startup excluded.",
+  "peak_gpu_allocated_bytes": 75732366336,
+  "peak_gpu_reserved_bytes": 99398713344,
+  "elapsed_wall_seconds": 6383.639242392965,
+  "source_sha256_after": "0aaaaaebd860a58f5ab2fe2994ea045ea599748d1241c548e32d379a467fc03b",
+  "source_unchanged": true,
+  "last_batch": {
+    "row_indices": [
+      61
+    ],
+    "sequence_lengths": [
+      3561
+    ],
+    "padded_length": 3561,
+    "metadata": [
+      {
+        "source_dialog_id": "retail_dialog_965",
+        "turn_index": 4,
+        "reason_for_call": "Customer needs to cancel one order, modify items in another pending order, and exchange items from a delivered order",
+        "scenario_id": "scenario_965",
+        "correct": 1,
+        "reward": 1.0
+      }
+    ]
+  }
+}
