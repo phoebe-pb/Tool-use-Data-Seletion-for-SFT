@@ -2,17 +2,17 @@
 
 ### SFT Training
 
-Reference runtime:
+Run from the repo root with the image's CUDA-compatible PyTorch (verified: Python 3.12, PyTorch 2.8.0+cu128, RTX PRO 6000 96GB). `--system-site-packages` reuses that PyTorch; do not install flash-attn.
 
-- NVIDIA L40S 48GB
-- CUDA 12.8
-- PyTorch 2.8.0+cu128
+```bash
+python -m venv --system-site-packages .venv-sft
+source .venv-sft/bin/activate
+python -m pip install -r requirements-train.txt
+python -c 'import training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
+python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub", allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"])'
+```
 
-Python dependencies are pinned in `requirements-train.txt`. Keep the PyTorch installation provided by the RunPod image.
-
-Training hyperparameters are defined in `training/configs/qwen3_8b_lora.yaml`.
-
-AReaL is used only as the source of the released SFT data; the AReaL training framework is not required.
+Training uses `training/configs/qwen3_8b_lora.yaml` and the local model cache above. AReaL is only the data source; its training framework is not required.
 
 ### Tau2 Evaluation
 
