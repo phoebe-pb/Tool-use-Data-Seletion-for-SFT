@@ -13,15 +13,15 @@ lora:
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
 training:
   optim: adamw_torch
-  per_device_train_batch_size: 2
-  gradient_accumulation_steps: 16
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 32
   num_train_epochs: 3
   learning_rate: 1.0e-5
   warmup_ratio: 0.05
   lr_scheduler_type: cosine
   bf16: true
 runtime:
-  gradient_checkpointing: false
+  gradient_checkpointing: true
   truncation: false
   packing: false
   auto_find_batch_size: false
