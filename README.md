@@ -40,10 +40,26 @@ done
 
 ### Tau2 Evaluation
 
-Tau2 v1.0.1 is the final benchmark version for V1 evaluation, using a separate environment pinned to:
+Run from the repo root with Python 3.12, uv, Git LFS, and a CUDA 13.0-compatible NVIDIA driver. Evaluation uses separate Tau2 v1.0.1 and vLLM environments.
 
-`fc0055dc4e0a316c3f83133267fbd6faaa770992`
+```bash
+git submodule update --init third_party/tau2-bench-v1.0.1
+git lfs install
+git lfs pull --include="checkpoints/random/*/adapter_model.safetensors" --exclude=""
+UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
+  --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
+uv venv --python 3.12 .venv-vllm
+uv pip sync --python .venv-vllm/bin/python --torch-backend cu130 \
+  -r eval/tau2/configs/vllm-cu130.txt
+.venv-vllm/bin/python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub")'
+```
 
-The pinned checkout is located at `third_party/tau2-bench-v1.0.1/`. Its `pyproject.toml` and `uv.lock` are the source of truth for evaluation dependencies.
+Export `OPENAI_API_KEY` in the launching shell, then start the sequential evaluation:
 
-Selected SFT JSONL files are generated artifacts, reproduced locally from committed selected trajectory IDs using the existing selection/mapping pipeline (`scripts/preprocessing/filter_areal_sft_by_selected_ids.py`).
+```bash
+mkdir -p eval/results/tau2
+nohup bash eval/tau2/scripts/run_random.sh > eval/results/tau2/random.log 2>&1 < /dev/null &
+tail -f eval/results/tau2/random.log
+```
+
+Settings are defined in `eval/tau2/configs/v1.yaml`: Qwen thinking mode, BF16, context 40960, output cap 16384; model-generation failures score 0 without retries. Seeds run in order 0 → 1 → 2, each with 5% Airline → 10% Airline → 5% Retail → 10% Retail. Results are saved to `eval/results/tau2/random/<run>/<domain>/`; restarting resumes results with the same configuration.

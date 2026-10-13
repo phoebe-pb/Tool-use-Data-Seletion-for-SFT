@@ -2,6 +2,7 @@
 /.venv/
 /.venv-sft/
 /.venv-tau2/
+/.venv-vllm/
 __pycache__/
 *.py[cod]
 
@@ -11,5 +12,16 @@ data/selected/**/*_timing*.jsonl
 
 # Local training and experiment outputs.
 /outputs/
-/checkpoints/
+/checkpoints/*
+!/checkpoints/random/
+/checkpoints/random/*
+!/checkpoints/random/README.md
+!/checkpoints/random/5pct_seed[0-2]/
+!/checkpoints/random/10pct_seed[0-2]/
+/checkpoints/random/*/*
+!/checkpoints/random/*/adapter_model.safetensors
+!/checkpoints/random/*/adapter_config.json
 /logs/
+
+# Local Tau2 smoke and official evaluation outputs.
+/eval/results/tau2/

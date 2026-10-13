@@ -73,7 +73,7 @@ def run_info(budget, seed, rows):
     output = f'outputs/random/{name}'
     return dict(run_name=name, budget=budget, seed=seed, source_data_path=data,
                 source_row_count=rows, config_path=CONFIG, output_dir=output,
-                artifact_dir=f'artifacts/random/{name}', log_path=f'logs/random/{name}.log',
+                artifact_dir=f'checkpoints/random/{name}', log_path=f'logs/random/{name}.log',
                 command=['python', 'training/train_sft.py', '--config', CONFIG,
                          '--data', data, '--output-dir', output, '--seed', str(seed)])
 
@@ -192,7 +192,7 @@ def preflight():
         require(auth.returncode == 1 and "successfully authenticated" in auth.stdout, auth.stdout)
         git('lfs', 'install')
         require(git('lfs', 'version').startswith('git-lfs/'), 'Git LFS unavailable')
-        attrs = git('check-attr', 'filter', '--', 'artifacts/random/5pct_seed0/adapter_model.safetensors')
+        attrs = git('check-attr', 'filter', '--', 'checkpoints/random/5pct_seed0/adapter_model.safetensors')
         require(attrs.endswith(': lfs'), f'LFS attribute missing: {attrs}')
         require(not git('diff', '--cached', '--name-only'), 'Git index has unrelated staged changes')
         require(not git('status', '--porcelain', '--', 'training', 'requirements-train.txt', 'scripts', '.gitattributes',
