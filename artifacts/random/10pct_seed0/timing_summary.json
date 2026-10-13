@@ -1,0 +1,39 @@
+{
+  "status": "completed",
+  "error": null,
+  "completed_optimizer_steps": 222,
+  "finite_loss": true,
+  "last_loss": 0.11006373167037964,
+  "completed_micro_batch_examples": 7071,
+  "stable_steps_measured": 20,
+  "excluded_initial_steps": 12,
+  "mean_seconds_per_optimizer_step": 55.063942562555894,
+  "median_seconds_per_optimizer_step": 53.81741301296279,
+  "estimated_seconds_per_epoch": 4074.731749629136,
+  "estimated_seconds_all_epochs": 12224.195248887409,
+  "estimate_note": "Approximate; sequence lengths and final accumulation groups vary. Startup excluded.",
+  "peak_gpu_allocated_bytes": 84805853696,
+  "peak_gpu_reserved_bytes": 99943972864,
+  "elapsed_wall_seconds": 12230.028861685656,
+  "source_sha256_after": "4573195a01cca7fe293118a7e6eca917ad7fff71ae1f6041bd2871d89adbe9f3",
+  "source_unchanged": true,
+  "last_batch": {
+    "row_indices": [
+      1509
+    ],
+    "sequence_lengths": [
+      5970
+    ],
+    "padded_length": 5970,
+    "metadata": [
+      {
+        "source_dialog_id": "airline_dialog_683",
+        "turn_index": 8,
+        "reason_for_call": "Customer wants to cancel May 22 flights claiming airline issues, then fix overlapping May 25 flights by moving one to later time.",
+        "seed_pattern_task_id": "scenario_neg_pos",
+        "correct": 1,
+        "reward": 1.0
+      }
+    ]
+  }
+}
