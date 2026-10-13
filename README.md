@@ -40,7 +40,7 @@ done
 
 ### Tau2 Evaluation
 
-Tau2 evaluation uses a separate environment pinned to:
+Tau2 v1.0.1 is the final benchmark version for V1 evaluation, using a separate environment pinned to:
 
 `fc0055dc4e0a316c3f83133267fbd6faaa770992`
 
