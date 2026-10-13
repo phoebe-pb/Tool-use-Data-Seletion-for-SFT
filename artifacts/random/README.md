@@ -9,8 +9,7 @@ All adapters use:
 
 - Base model: `Qwen/Qwen3-8B`
 - Base revision: `b968826d9c46dd6066d109eabc6255188de91218`
-
-Intermediate training checkpoints are not stored here.
+- Training config: `training/configs/qwen3_8b_lora.yaml`
 
 ## Download adapter weights
 
