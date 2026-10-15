@@ -71,7 +71,7 @@ expected = {
     'agent_base_model': 'Qwen/Qwen3-8B',
     'agent_base_revision': 'b968826d9c46dd6066d109eabc6255188de91218',
     'agent_temperature': 0.6, 'agent_top_p': 0.95, 'agent_top_k': 20, 'agent_min_p': 0,
-    'agent_max_tokens': 16384,
+    'agent_enable_thinking': True, 'agent_thinking_token_budget': 2048,
     'user_model': 'gpt-4.1-2025-04-14',
     'user_temperature': 0.0, 'tau2_seed': 300, 'num_trials': 1,
 }
@@ -95,6 +95,7 @@ PY
     # Waiting on a background monitor lets TERM/INT interrupt the shell promptly.
     setsid .venv-tau2/bin/python -IB - "$server_pid" "$run_name" <<'PY' &
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -173,7 +174,9 @@ def validate(data):
             or info.user_info.implementation != 'user_simulator'
             or info.user_info.llm != 'openai/gpt-4.1-2025-04-14'
             or (info.agent_info.llm_args or {}).get('temperature') != 0.6
-            or (info.agent_info.llm_args or {}).get('max_tokens') != 16384
+            or 'max_tokens' in (info.agent_info.llm_args or {})
+            or (info.agent_info.llm_args or {}).get('extra_body', {}).get('thinking_token_budget') != 2048
+            or (info.agent_info.llm_args or {}).get('extra_body', {}).get('chat_template_kwargs', {}).get('enable_thinking') is not True
             or (info.agent_info.llm_args or {}).get('top_p') != 0.95
             or (info.agent_info.llm_args or {}).get('extra_body', {}).get('top_k') != 20
             or (info.agent_info.llm_args or {}).get('extra_body', {}).get('min_p') != 0
@@ -256,7 +259,15 @@ PY
     return "$code"
 }
 
-for seed in 0 1 2; do
+adapter_seeds=(0 1 2)
+if [[ -n ${TAU2_ADAPTER_SEED:-} ]]; then
+    case $TAU2_ADAPTER_SEED in
+        0|1|2) adapter_seeds=("$TAU2_ADAPTER_SEED") ;;
+        *) echo 'TAU2_ADAPTER_SEED must be 0, 1, or 2' >&2; exit 2 ;;
+    esac
+fi
+
+for seed in "${adapter_seeds[@]}"; do
     for domain in airline retail; do
         for percentage in 5 10; do
             run_name="${percentage}pct_seed${seed}"
@@ -279,10 +290,10 @@ for seed in 0 1 2; do
                 bash eval/tau2/scripts/tau2.sh run
                 --domain "$domain" --task-split-name base
                 --agent llm_agent --agent-llm "openai/$run_name"
-                --agent-llm-args '{"api_base":"http://127.0.0.1:8000/v1","api_key":"EMPTY","temperature":0.6,"top_p":0.95,"max_tokens":16384,"extra_body":{"top_k":20,"min_p":0}}'
+                --agent-llm-args '{"api_base":"http://127.0.0.1:8000/v1","api_key":"EMPTY","temperature":0.6,"top_p":0.95,"extra_body":{"top_k":20,"min_p":0,"thinking_token_budget":2048,"chat_template_kwargs":{"enable_thinking":true}}}'
                 --user user_simulator --user-llm openai/gpt-4.1-2025-04-14
                 --user-llm-args '{"temperature":0.0,"api_base":"https://api.openai.com/v1"}'
-                --seed 300 --num-trials 1 --max-concurrency 1 --max-retries 0
+                --seed 300 --num-trials 1 --max-concurrency 1 --max-retries 3
                 --auto-resume
                 --save-to "$destination"
             )
@@ -300,4 +311,4 @@ for seed in 0 1 2; do
         done
     done
 done
-echo 'Completed seeds 0, 1, 2; each seed: 5% Airline, 10% Airline, 5% Retail, 10% Retail.'
+echo "Completed adapter seeds ${adapter_seeds[*]}; each seed: 5% Airline, 10% Airline, 5% Retail, 10% Retail."

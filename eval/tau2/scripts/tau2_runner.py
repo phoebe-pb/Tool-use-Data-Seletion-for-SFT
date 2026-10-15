@@ -111,7 +111,6 @@ def install(destination, llm_utils, progress, batch, domain, checkpoint):
     def single_attempt(run_fn, *args, **kwargs):
         bound = signature.bind(run_fn, *args, **kwargs)
         bound.apply_defaults()
-        bound.arguments['max_retries'] = 0
         task = bound.arguments['task']
 
         def run_once():

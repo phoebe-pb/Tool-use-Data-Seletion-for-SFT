@@ -24,6 +24,7 @@ from torch.utils.data import Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments, set_seed
 
 from training.preprocessing.qwen3_target_masking import encode_target_only
+from training.preprocessing.tau2_tools import tools_for_areal_row
 
 
 def digest(path):
@@ -32,12 +33,13 @@ def digest(path):
 
 
 class SelectedRows(Dataset):
-    def __init__(self, path, tokenizer):
+    def __init__(self, path, tokenizer, *, inject_tau2_tool_schemas=False):
         self.items, self.metadata = [], []
         with path.open(encoding="utf-8") as handle:
             for line in handle:
                 row = json.loads(line)
-                encoded, _ = encode_target_only(tokenizer, row)
+                tools = tools_for_areal_row(row) if inject_tau2_tool_schemas else None
+                encoded, _ = encode_target_only(tokenizer, row, tools=tools)
                 encoded["row_index"] = len(self.items)
                 self.items.append(encoded)
                 self.metadata.append(row["metadata"])
@@ -179,8 +181,10 @@ def main():
     )
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("The frozen recipe requires CUDA with BF16 support")
-    if cfg["model"]["inject_tool_schemas"] or cfg["runtime"]["truncation"] or cfg["runtime"]["packing"]:
-        raise ValueError("This audited production pipeline does not inject tools, truncate, or pack")
+    if cfg["model"].get("inject_tool_schemas", False):
+        raise ValueError("Use model.inject_tau2_tool_schemas for official Airline/Retail schemas")
+    if cfg["runtime"]["truncation"] or cfg["runtime"]["packing"]:
+        raise ValueError("This audited production pipeline does not truncate or pack")
     set_seed(args.seed)
     source_hash = digest(args.data)
     adapter_hash = digest(ROOT / "training/preprocessing/qwen3_adapter.py")
@@ -190,7 +194,10 @@ def main():
     )
     if tokenizer.pad_token_id is None:
         raise ValueError("Native tokenizer must define a padding token")
-    dataset = SelectedRows(args.data, tokenizer)
+    dataset = SelectedRows(
+        args.data, tokenizer,
+        inject_tau2_tool_schemas=cfg["model"].get("inject_tau2_tool_schemas", False),
+    )
     trajectories = len({m["source_dialog_id"] for m in dataset.metadata})
     print("DATA " + json.dumps({"rows": len(dataset), "trajectories": trajectories,
         "domains": dict(Counter(m["source_dialog_id"].split("_dialog_")[0] for m in dataset.metadata)),

@@ -1,0 +1,40 @@
+{
+  "status": "passed",
+  "training_launched": false,
+  "compatibility_audit_run": false,
+  "rendered_examples_checked": 2,
+  "rows": 1229,
+  "trajectories": 97,
+  "domains": {
+    "airline": 649,
+    "retail": 580
+  },
+  "unchanged_sha256": {
+    "data/selected/areal/random/airline_retail_5pct_seed0_sft.jsonl": "9e1c3afcbd5bc9c30c55ae92b2305704af94568e769f0f094d826a8bf19b2dc3",
+    "data/selected/areal/random/airline_retail_5pct_seed0_ids.txt": "9e072098355819cd92bd5d6258e8b152c60eb161ad2888293d89224efacfede4",
+    "training/configs/qwen3_8b_lora_tau2_tools.yaml": "8f5105b67544fd46d8b191f3d448a5bb137705a806f7c1f48d587f78f9fd0f5a",
+    "training/preprocessing/qwen3_adapter.py": "b632e90c53581eb37e2e59b00d31f0186dea0df164b407bf7150a837d142d9fc"
+  },
+  "tau2_commit": "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+  "tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "examples": {
+    "airline": {
+      "source_dialog_id": "airline_dialog_526",
+      "turn_index": 11,
+      "rendered_path": "data/audit/areal/tau2_schema_injection/airline_5pct_seed0_rendered.txt",
+      "tool_count": 14,
+      "target_start_token": 11049,
+      "sequence_tokens": 11340,
+      "current_target": "<think>\nThe user has confirmed the flight change. I need to update the reservation flights. Let me make sure I have all the details correct:\n\n- Reservation ID: 0D5EFD\n- Cabin: economy\n- Flights: \n  - New outbound: flight_number \"69PFBUP\", origin \"LAS\", destination \"ATL\", date \"2024-05-20\"\n  - Return (unchanged): flight_number \"HG4W5Y7\", origin \"ATL\", destination \"LAS\", date \"2024-05-22\"\n- Payment ID: gift_card_2222\n\nI need to include both flights in the array, even though only the outbound is changing.\n</think>\n\n<tool_call>\n{\"name\": \"update_reservation_flights\", \"arguments\": {\"cabin\": \"economy\", \"reservation_id\": \"0D5EFD\", \"payment_id\": \"gift_card_2222\", \"flights\": [{\"date\": \"2024-05-20\", \"flight_number\": \"69PFBUP\", \"origin\": \"LAS\", \"destination\": \"ATL\"}, {\"date\": \"2024-05-22\", \"flight_number\": \"HG4W5Y7\", \"origin\": \"ATL\", \"destination\": \"LAS\"}]}}\n</tool_call><|im_end|>\n"
+    },
+    "retail": {
+      "source_dialog_id": "retail_dialog_102",
+      "turn_index": 1,
+      "rendered_path": "data/audit/areal/tau2_schema_injection/retail_5pct_seed0_rendered.txt",
+      "tool_count": 16,
+      "target_start_token": 4984,
+      "sequence_tokens": 5052,
+      "current_target": "<think>\nThe user wants to cancel an order and has provided their email address. I need to first verify their identity by looking up their user ID using the email provided.\n</think>\n\n<tool_call>\n{\"name\": \"find_user_id_by_email\", \"arguments\": {\"email\": \"peter.gray2847@example.com\"}}\n</tool_call><|im_end|>\n"
+    }
+  }
+}

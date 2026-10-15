@@ -12,7 +12,8 @@ agent_temperature: 0.6
 agent_top_p: 0.95
 agent_top_k: 20
 agent_min_p: 0
-agent_max_tokens: 16384
+agent_enable_thinking: true
+agent_thinking_token_budget: 2048
 
 user_model: gpt-4.1-2025-04-14
 user_temperature: 0.0
