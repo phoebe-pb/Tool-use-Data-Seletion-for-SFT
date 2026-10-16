@@ -6,6 +6,7 @@ No historical checkout or prior audit dependency.
 """
 
 import argparse
+import re
 import hashlib
 import json
 import subprocess
@@ -17,15 +18,37 @@ from pathlib import Path
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 TAG = "v1.0.1"
 COMMIT = "fc0055dc4e0a316c3f83133267fbd6faaa770992"
 REPO = "https://github.com/sierra-research/tau2-bench"
-REPORT = ROOT / "data/audit/areal/areal_vs_tau2_v1.0.1_contamination.md"
+REPORT = ROOT / "data/audit/areal/1. areal_contamination.md"
 FIELDS = {
     "airline": ("source_dialog_id", "reason_for_call", "seed_pattern_task_id"),
     "retail": ("source_dialog_id", "reason_for_call", "scenario_id"),
     "telecom": ("source_dialog_id", "task_id", "difficulty", "num_subtasks"),
 }
+
+
+def replace_table(text, header, rows):
+    lines = text.splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines) if line.strip() == header)
+    end = start + 2  # Retain the original header and alignment row verbatim.
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    lines[start + 2:end] = [row + "\n" for row in rows]
+    return "".join(lines)
+
+
+def reproduce(text, commands):
+    text, count = re.subn(
+        r"## Reproduce\b[\s\S]*\Z",
+        lambda _: "## Reproduce\n\n```bash\n" + "\n".join(commands) + "\n```\n",
+        text,
+    )
+    if count != 1:
+        raise ValueError("Expected one Reproduce section")
+    return text
 
 
 def git(checkout, *args):
@@ -141,50 +164,22 @@ def text_overlap(dialogues, tasks, normalized=False):
 
 
 def make_report(tasks, overlaps, identity, text_results):
-    _, tag, commit, _ = identity
-    base_count = len(tasks["telecom"])
-    clean_count = base_count - len(overlaps)
-    lines = [
-        "# AReaL–Tau2 v1.0.1 Contamination Check",
-        "",
-        f"Tau2 `{tag}` · commit `{commit}`",
-        "",
-        "Comparison target: official Tau2 v1.0.1 `base` evaluation split.",
-        "",
-        "| Domain | Comparison | Result |",
-        "|---|---|---|",
-        f"| Telecom | AReaL `metadata.task_id` vs Tau2 `Task.id` | {len(overlaps)} / {base_count} exact overlaps; {clean_count} clean |",
-        *[
-            f"| {d.title()} | AReaL `metadata.reason_for_call` vs Tau2 `base` `user_scenario.instructions.reason_for_call` (exact / normalized exact) | {exact} / {normalized} |"
-            for d, (exact, normalized) in text_results.items()
-        ],
-        "",
-        "## Interpretation",
-        "",
-        f"- Telecom: confirmed exact task-instance overlap; exact-ID-clean subset = {clean_count}.",
+
+    text = REPORT.read_text(encoding="utf-8")
+    count = len(overlaps)
+    clean = len(tasks["telecom"]) - count
+    rows = [
+        f"| Telecom | AReaL `metadata.task_id` vs Tau2 `Task.id` | {count} / {len(tasks['telecom'])} exact overlaps; {clean} clean |",
+        *[f"| {domain.title()} | AReaL `metadata.reason_for_call` vs Tau2 `base` `user_scenario.instructions.reason_for_call` (exact / normalized exact) | {exact} / {normalized} |"
+          for domain, (exact, normalized) in text_results.items()],
     ]
-    for domain, (exact, _) in text_results.items():
-        finding = (
-            "no exact `reason_for_call` match"
-            if exact == 0
-            else f"{exact} exact `reason_for_call` matches"
-        )
-        lines.append(
-            f"- {domain.title()}: no verified shared ID namespace and {finding}."
-        )
-    lines += [
-        "",
-        "Zero exact-text overlap for Airline/Retail does not prove complete absence of scenario-level overlap.",
-        "",
-        "## Method",
-        "",
-        "- Telecom: exact set intersection of AReaL `metadata.task_id` and official Tau2 base `Task.id`.",
-        "- Retail/Airline: compare AReaL `metadata.reason_for_call` with official `user_scenario.instructions.reason_for_call`.",
-        "- Normalization: Unicode NFC + lowercase + trim/collapse whitespace.",
-        "",
-        "Reproduce: `python3 scripts/audit/check_areal_contamination.py --write-report` (Python 3.11+ and Git). Recompute Telecom IDs from source inputs using `--print-overlap-telecom-ids` or `--print-clean-telecom-ids`.",
-    ]
-    return "\n".join(lines) + "\n"
+    text = replace_table(text, "| Domain | Comparison | Result |", rows)
+    text = re.sub(r"- Airline & Retail:.*", "- Airline & Retail: no verified shared ID namespace and " + (
+        "no exact `reason_for_call` match." if all(exact == 0 for exact, _ in text_results.values())
+        else "exact `reason_for_call` matches found; see results."), text)
+    text = re.sub(r"- Telecom:.*", f"- Telecom: confirmed {count} exact task-instance overlap; {clean} without exact ID overlap.", text)
+    text = re.sub(r"exclude the \d+ Areal Telecom training records", f"exclude the {count} Areal Telecom training records", text)
+    return reproduce(text, ["python3 scripts/audit/areal_contamination.py --write-report"])
 
 
 def main():
