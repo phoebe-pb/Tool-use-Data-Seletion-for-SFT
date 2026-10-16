@@ -49,7 +49,14 @@ python3 -m scripts.selection.random.select --ratio 0.10 --seed 0 \
 ### Run SFT training
 
 ```bash
-python3 scripts/training/run_sft.py --selector random --budgets 5 10 --seeds 0
+mkdir -p logs/random
+nohup python3 scripts/training/run_sft.py \
+  --selector random --budgets 5 10 --seeds 0 \
+  > logs/random/run_sft.log 2>&1 < /dev/null &
+```
+
+```bash
+tail -f logs/random/run_sft.log
 ```
 
 ### Tau2 Evaluation
