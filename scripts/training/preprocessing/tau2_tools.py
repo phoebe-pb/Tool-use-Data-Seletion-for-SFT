@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CHECKOUT = ROOT / "third_party/tau2-bench-v1.0.1"
 COMMIT = "fc0055dc4e0a316c3f83133267fbd6faaa770992"
 INJECTION_DOMAINS = ("airline", "retail")
@@ -47,7 +47,7 @@ def get_tau2_domain_tools(domain):
     if not python.is_file():
         raise FileNotFoundError(f"Official schema loading requires {python}; see README.md")
     result = subprocess.run(
-        [str(python), "-m", "training.preprocessing.tau2_tools", "--domain", domain],
+        [str(python), "-m", "scripts.training.preprocessing.tau2_tools", "--domain", domain],
         cwd=ROOT, env={**os.environ, "TAU2_DATA_DIR": str(CHECKOUT / "data")},
         text=True, stdout=subprocess.PIPE, check=True,
     )

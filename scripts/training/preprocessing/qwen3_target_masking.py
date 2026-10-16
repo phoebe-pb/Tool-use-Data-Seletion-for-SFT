@@ -1,10 +1,10 @@
 """Audited native Qwen3 encoding and current-answer-only supervision."""
 
-from training.preprocessing.qwen3_adapter import adapt_areal_row
+from scripts.training.preprocessing.qwen3_adapter import adapt_areal_row
 
 
-def encode_target_only(tokenizer, row, *, tools=None):
-    adapted = adapt_areal_row(row)
+def encode_target_only(tokenizer, row, *, tools=None, include_historical_reasoning=False):
+    adapted = adapt_areal_row(row, include_historical_reasoning=include_historical_reasoning)
     history, answer = adapted["messages"], adapted["answer"]
     options = dict(tokenize=True, return_dict=False)
     # Reuse the identical registry for both renders so target offsets stay aligned.

@@ -3,7 +3,8 @@ model:
   revision: b968826d9c46dd6066d109eabc6255188de91218
   representation: native_qwen3_thinking
   loss_masking: current_answer_only
-  inject_tool_schemas: false
+  inject_tau2_tool_schemas: true
+  include_historical_reasoning: false
 lora:
   r: 64
   lora_alpha: 128

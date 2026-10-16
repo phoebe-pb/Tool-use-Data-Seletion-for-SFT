@@ -13,7 +13,7 @@ import statistics
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 PROCESS_START = time.monotonic()
 
@@ -23,8 +23,8 @@ from peft import LoraConfig, get_peft_model
 from torch.utils.data import Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments, set_seed
 
-from training.preprocessing.qwen3_target_masking import encode_target_only
-from training.preprocessing.tau2_tools import tools_for_areal_row
+from scripts.training.preprocessing.qwen3_target_masking import encode_target_only
+from scripts.training.preprocessing.tau2_tools import tools_for_areal_row
 
 
 def digest(path):
@@ -33,13 +33,16 @@ def digest(path):
 
 
 class SelectedRows(Dataset):
-    def __init__(self, path, tokenizer, *, inject_tau2_tool_schemas=False):
+    def __init__(self, path, tokenizer, *, inject_tau2_tool_schemas=False,
+                 include_historical_reasoning=False):
         self.items, self.metadata = [], []
         with path.open(encoding="utf-8") as handle:
             for line in handle:
                 row = json.loads(line)
                 tools = tools_for_areal_row(row) if inject_tau2_tool_schemas else None
-                encoded, _ = encode_target_only(tokenizer, row, tools=tools)
+                encoded, _ = encode_target_only(
+                    tokenizer, row, tools=tools, include_historical_reasoning=include_historical_reasoning,
+                )
                 encoded["row_index"] = len(self.items)
                 self.items.append(encoded)
                 self.metadata.append(row["metadata"])
@@ -103,6 +106,17 @@ class MeasuredTrainer(Trainer):
         return result
 
 
+class AdapterSaveCallback(TrainerCallback):
+    def __init__(self, publisher):
+        self.publisher = publisher
+
+    def on_save(self, args, state, control, **kwargs):
+        if state.is_world_process_zero:
+            self.publisher.save(
+                Path(args.output_dir) / f"checkpoint-{state.global_step}", step=state.global_step,
+            )
+
+
 class TimingLog(TrainerCallback):
     def __init__(self, output, timing_steps):
         self.output, self.timing_steps = output, timing_steps
@@ -158,7 +172,13 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--timing-steps", type=int)
+    parser.add_argument("--adapter-publish-dir", type=Path,
+                        help="Copy only adapter files here after each save and at completion; must be under checkpoints/")
+    parser.add_argument("--push-adapters", action="store_true",
+                        help="Commit and push only the copied adapter files to origin using Git LFS")
     args = parser.parse_args()
+    if args.push_adapters and not args.adapter_publish_dir:
+        parser.error("--push-adapters requires --adapter-publish-dir")
     output = args.output_dir.resolve()
     if output == args.data.resolve().parent or ROOT / "data" in output.parents:
         raise ValueError("Training output must be separate from source data")
@@ -185,9 +205,16 @@ def main():
         raise ValueError("Use model.inject_tau2_tool_schemas for official Airline/Retail schemas")
     if cfg["runtime"]["truncation"] or cfg["runtime"]["packing"]:
         raise ValueError("This audited production pipeline does not truncate or pack")
+    publisher = None
+    if args.adapter_publish_dir:
+        from scripts.training.adapter_checkpoints import AdapterCheckpoints
+
+        if train_args.world_size != 1:
+            raise ValueError("Adapter publishing currently supports single-process training")
+        publisher = AdapterCheckpoints(ROOT, args.adapter_publish_dir, push=args.push_adapters)
     set_seed(args.seed)
     source_hash = digest(args.data)
-    adapter_hash = digest(ROOT / "training/preprocessing/qwen3_adapter.py")
+    adapter_hash = digest(ROOT / "scripts/training/preprocessing/qwen3_adapter.py")
     tokenizer = AutoTokenizer.from_pretrained(
         cfg["model"]["name"], revision=cfg["model"]["revision"],
         cache_dir=ROOT / ".cache/huggingface/hub", local_files_only=True,
@@ -197,6 +224,7 @@ def main():
     dataset = SelectedRows(
         args.data, tokenizer,
         inject_tau2_tool_schemas=cfg["model"].get("inject_tau2_tool_schemas", False),
+        include_historical_reasoning=cfg["model"].get("include_historical_reasoning", False),
     )
     trajectories = len({m["source_dialog_id"] for m in dataset.metadata})
     print("DATA " + json.dumps({"rows": len(dataset), "trajectories": trajectories,
@@ -218,8 +246,9 @@ def main():
     if any(p.requires_grad and "lora_" not in name for name, p in model.named_parameters()):
         raise AssertionError("Unexpected trainable base-model weights")
     logger = TimingLog(output, args.timing_steps)
+    callbacks = [logger] + ([AdapterSaveCallback(publisher)] if publisher else [])
     trainer = MeasuredTrainer(model=model, args=train_args, train_dataset=dataset,
-                             data_collator=TargetOnlyCollator(tokenizer), callbacks=[logger])
+                             data_collator=TargetOnlyCollator(tokenizer), callbacks=callbacks)
     logger.trainer = trainer
     dataloader = trainer.get_train_dataloader()
     effective_batch = train_args.per_device_train_batch_size * train_args.gradient_accumulation_steps * train_args.world_size
@@ -240,6 +269,8 @@ def main():
         "source_sha256_before": source_hash, "adapter_sha256_before": adapter_hash,
         "frozen_config": cfg, "max_steps": train_args.max_steps,
         "timing_callback_stop_after": args.timing_steps,
+        "adapter_publish_dir": str(publisher.destination) if publisher else None,
+        "push_adapters": args.push_adapters,
     }
     if trainer.is_world_process_zero():
         (output / "run_config.json").write_text(json.dumps(preflight, indent=2) + "\n")
@@ -252,6 +283,8 @@ def main():
         else:
             trainer.save_model()
             tokenizer.save_pretrained(output)
+            if publisher:
+                publisher.save(output, step=trainer.state.global_step, final=True)
     except torch.cuda.OutOfMemoryError as exc:
         status, error = "cuda_oom", str(exc)
         print("CUDA_OOM " + json.dumps({"error": error,
@@ -260,9 +293,12 @@ def main():
               "batch": trainer.current_batch}), flush=True)
     except KeyboardInterrupt:
         status = "interrupted"
+    except Exception as exc:
+        status, error = "failed", str(exc)
+        raise
     finally:
         hash_after = digest(args.data)
-        if hash_after != source_hash or digest(ROOT / "training/preprocessing/qwen3_adapter.py") != adapter_hash:
+        if hash_after != source_hash or digest(ROOT / "scripts/training/preprocessing/qwen3_adapter.py") != adapter_hash:
             raise AssertionError("Source data or adapter changed")
         stable = [r["seconds_per_optimizer_step"] for r in logger.records
                   if r["optimizer_step"] > max(3, warmup_steps)][-20:]
@@ -288,7 +324,7 @@ def main():
         if trainer.is_world_process_zero():
             (output / "timing_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
             print("SUMMARY " + json.dumps(summary), flush=True)
-    return 2 if status == "cuda_oom" else 0
+    return 0 if status in ("completed", "timing_stopped") else 2
 
 
 if __name__ == "__main__":
