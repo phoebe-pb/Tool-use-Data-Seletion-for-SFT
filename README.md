@@ -1,5 +1,19 @@
 ## Environment
 
+### Fresh checkout
+
+Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone <YOUR_REPO_URL> pb
+cd pb
+git lfs install
+git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
+git submodule update --init third_party/tau2-bench-v1.0.1
+UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
+  --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
+```
+
 ### SFT Training
 
 Run from the repo root with the image's CUDA-compatible PyTorch (verified: Python 3.12, PyTorch 2.8.0+cu128, RTX PRO 6000 96GB).
@@ -8,67 +22,38 @@ Run from the repo root with the image's CUDA-compatible PyTorch (verified: Pytho
 python3 -m venv --system-site-packages .venv-sft
 source .venv-sft/bin/activate
 python -m pip install -r requirements-train.txt
-python -c 'import training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
+python -c 'import scripts.training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub", allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"])'
+```
+
+### Prepare AReaL candidates
+
+Keep only Airline and Retail from the raw AReaL data. Measure each SFT row with the pinned Qwen3 tokenizer and the training config, including official Tau2 v1.0.1 tool schemas. Exclude a whole trajectory if any row exceeds 32,768 tokens.
+
+```bash
+.venv-sft/bin/python scripts/preprocessing/build_areal_candidate_pool.py \
+  --config scripts/training/configs/qwen3_8b_lora.yaml
 ```
 
 ### Generate Selected SFT data
 
-Selection methods write trajectory IDs to `data/selected/areal/<selector>/*_ids.txt`. These committed ID files are the source of truth. The corresponding SFT JSONL files are generated locally by recovering all original AReaL rows with matching `metadata.source_dialog_id`.
+Generate fresh seed 0 selections at 5% and 10%:
 
-On a fresh checkout, hydrate the raw AReaL file if needed:
+For random selection:
 
 ```bash
-git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
+python3 scripts/selection/random/select.py --ratio 0.05 --seed 0 \
+  --output data/selected/areal/random/airline_retail_5pct_seed0_ids.txt
+python3 scripts/selection/random/select.py --ratio 0.10 --seed 0 \
+  --output data/selected/areal/random/airline_retail_10pct_seed0_ids.txt
 ```
 
-Generate SFT files for all committed selections:
+### Run SFT training
 
 ```bash
-raw="data/raw/areal/tau2_sft_train.jsonl"
-
-find data/selected/areal -type f -name '*_ids.txt' -print0 |
-while IFS= read -r -d '' ids; do
-  output="${ids%_ids.txt}_sft.jsonl"
-
-  python3 scripts/preprocessing/filter_areal_sft_by_selected_ids.py \
-    --raw "$raw" \
-    --selected-ids "$ids" \
-    --output "$output"
-done
-```
-
-```bash
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 \
-  .venv-sft/bin/python training/train_sft.py \
-  --config training/configs/qwen3_8b_lora_tau2_tools.yaml \
-  --data data/selected/areal/random/airline_retail_5pct_seed0_sft.jsonl \
-  --output-dir outputs/random_tau2_tools/5pct_seed0 \
-  --seed 0
+python3 scripts/training/run_sft.py --selector random --budgets 5 10 --seeds 0
 ```
 
 ### Tau2 Evaluation
 
 Run from the repo root with Python 3.12, uv, Git LFS, and a CUDA 13.0-compatible NVIDIA driver. Evaluation uses separate Tau2 v1.0.1 and vLLM environments.
-
-```bash
-git submodule update --init third_party/tau2-bench-v1.0.1
-git lfs install
-git lfs pull --include="checkpoints/random/*/adapter_model.safetensors" --exclude=""
-UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
-  --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
-uv venv --python 3.12 .venv-vllm
-uv pip sync --python .venv-vllm/bin/python --torch-backend cu130 \
-  -r eval/tau2/configs/vllm-cu130.txt
-.venv-vllm/bin/python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub")'
-```
-
-Export `OPENAI_API_KEY` in the launching shell, then start the sequential evaluation:
-
-```bash
-mkdir -p eval/results/tau2
-nohup bash eval/tau2/scripts/run_random.sh > eval/results/tau2/random.log 2>&1 < /dev/null &
-tail -f eval/results/tau2/random.log
-```
-
-Settings are defined in `eval/tau2/configs/v1.yaml`: Qwen thinking mode, BF16, context 40960, per-call thinking_token_budget 2048 with no explicit max_tokens cap; model-generation failures score 0 without retries. Seeds run in order 0 → 1 → 2, each with 5% Airline → 10% Airline → 5% Retail → 10% Retail. Results are saved to `eval/results/tau2/random/<run>/<domain>/`; restarting resumes results with the same configuration.
