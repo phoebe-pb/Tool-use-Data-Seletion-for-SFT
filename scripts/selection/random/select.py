@@ -5,18 +5,22 @@ Use --all for both budgets (5%, 10%) and seeds (0, 1, 2).
 Processed SFT bytes and row order are retained; selection performs no tokenization.
 """
 
+import sys
+from pathlib import Path
+
+# Direct execution adds this directory to sys.path, where select.py would
+# shadow Python's standard select extension on interpreters without it built in.
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parents[2]
+sys.path = [entry for entry in sys.path if Path(entry or ".").resolve() != SCRIPT_DIR]
+sys.path.insert(0, str(ROOT))
+
 import argparse
 from collections import Counter
 import hashlib
 import json
 import math
-from pathlib import Path
 import random
-import sys
-
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT))
 
 from scripts.selection import common
 from scripts.selection.common import digest, load_candidates, load_sft_rows, selection_rows, write_selection

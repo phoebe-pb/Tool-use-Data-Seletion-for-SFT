@@ -40,9 +40,9 @@ Generate fresh seed 0 selections at 5% and 10%:
 For random selection:
 
 ```bash
-python3 scripts/selection/random/select.py --ratio 0.05 --seed 0 \
+python3 -m scripts.selection.random.select --ratio 0.05 --seed 0 \
   --output data/selected/areal/random/airline_retail_5pct_seed0_ids.txt
-python3 scripts/selection/random/select.py --ratio 0.10 --seed 0 \
+python3 -m scripts.selection.random.select --ratio 0.10 --seed 0 \
   --output data/selected/areal/random/airline_retail_10pct_seed0_ids.txt
 ```
 
