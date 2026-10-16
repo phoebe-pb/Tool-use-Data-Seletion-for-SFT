@@ -5,8 +5,6 @@
 Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone <YOUR_REPO_URL> pb
-cd pb
 git lfs install
 git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
 git submodule update --init third_party/tau2-bench-v1.0.1
