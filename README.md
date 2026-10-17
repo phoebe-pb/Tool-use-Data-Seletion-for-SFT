@@ -54,6 +54,7 @@ nohup python3 scripts/training/run_sft.py \
   --selector random --budgets 5 10 --seeds 0 \
   > logs/random/run_sft.log 2>&1 < /dev/null &
 ```
+Monitor using:
 
 ```bash
 tail -f logs/random/run_sft.log
@@ -61,4 +62,35 @@ tail -f logs/random/run_sft.log
 
 ### Tau2 Evaluation
 
-Run from the repo root with Python 3.12, uv, Git LFS, and a CUDA 13.0-compatible NVIDIA driver. Evaluation uses separate Tau2 v1.0.1 and vLLM environments.
+Evaluation uses separate Tau2 and vLLM environments. Set up Tau2 using the fresh-checkout instructions above. For vLLM, the pinned Linux x86_64 / Python 3.12 stack requires a CUDA 13.0-compatible NVIDIA driver.
+
+Before evaluation, run from the repository root to download checkpoint weights for all selectors and adapters:
+
+```bash
+git lfs install
+git lfs pull --include="checkpoints/**/*.safetensors" --exclude=""
+```
+
+Run from the repository root with the Tau2/vLLM environments, cached Qwen3 base model, and OpenAI API key configured. Change only `SELECTOR`, `ADAPTER`, and `DOMAINS` below to choose what to evaluate. Domains run sequentially; logs follow the selected checkpoint.
+
+```bash
+SELECTOR=random
+ADAPTER=10pct_seed0
+DOMAINS=(airline retail)
+
+LOG_FILE="logs/${SELECTOR}/eval_${ADAPTER}.log"
+mkdir -p "logs/${SELECTOR}"
+
+nohup bash -c '
+  set -e
+  selector="$1"
+  adapter="$2"
+  shift 2
+  for domain in "$@"; do
+    .venv-tau2/bin/python -IB scripts/eval/tau2_runner.py \
+      --selector "$selector" --adapter "$adapter" --domain "$domain"
+  done
+' _ "$SELECTOR" "$ADAPTER" "${DOMAINS[@]}" > "$LOG_FILE" 2>&1 < /dev/null &
+
+tail -f "$LOG_FILE"
+```
