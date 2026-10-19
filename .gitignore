@@ -14,4 +14,5 @@ __pycache__/
 /outputs/
 /checkpoints/
 /logs/
-/eval/
+/results/
+/ss/

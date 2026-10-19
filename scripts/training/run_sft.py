@@ -323,14 +323,11 @@ class Runner:
         trainer_state = output / f'checkpoint-{steps}' / 'trainer_state.json'
         require(read_json(trainer_state)['global_step'] == steps, 'Final checkpoint state mismatch')
         artifact.mkdir(parents=True, exist_ok=False)
-        names = ['adapter_model.safetensors', 'adapter_config.json', 'timing_summary.json', 'run_config.json', 'optimizer_steps.jsonl',
-                 'README.md', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json', 'vocab.json', 'merges.txt', 'chat_template.jinja', 'added_tokens.json']
+        # Keep the final adapter bundle compact; diagnostics stay in outputs/ and logs/.
+        names = ['adapter_model.safetensors', 'adapter_config.json', 'run_config.json']
         for filename in names:
-            if (output / filename).is_file():
-                shutil.move(str(output / filename), artifact / filename)
-        shutil.copy2(trainer_state, artifact / 'trainer_state.json')
+            shutil.move(str(output / filename), artifact / filename)
         shutil.copy2(self.root / info['log_path'], artifact / Path(info['log_path']).name)
-        shutil.copy2(self.config, artifact / self.config.name)
         meta = {**info, **runtime, 'status': 'completed', 'exit_code': 0, 'start_timestamp': start, 'end_timestamp': end,
                 'elapsed_seconds': elapsed, 'timestamps_timezone': 'UTC', 'input_sha256': inputs,
                 'config_sha256': inputs[self.label(self.config)], 'checkpoint_retention': 'Retained locally; delete completed checkpoints only after verified Git push'}

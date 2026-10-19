@@ -3,6 +3,7 @@
 Run scripts/preprocessing/build_areal_candidate_pool.py first.
 Use --all for both budgets (5%, 10%) and seeds (0, 1, 2).
 Processed SFT bytes and row order are retained; selection performs no tokenization.
+Budgets are nested around the exact legacy random-v1 5% selection.
 """
 
 import sys
@@ -38,19 +39,25 @@ def valid_ratio(value):
     return 0.0 if ratio == 0 else ratio
 
 
+def _rng(*stream_key):
+    encoded = json.dumps(stream_key, separators=(",", ":")).encode("utf-8")
+    return random.Random(int.from_bytes(hashlib.sha256(encoded).digest(), "big"))
+
+
 def select_ids(candidates, ratio, seed):
     selected = []
     for domain in sorted(candidates):
         identifiers = candidates[domain]
         budget = round(ratio * len(identifiers))
-        # Stable hashing gives each (domain, ratio, seed) its own RNG stream.
-        # Including ratio prevents intentionally nesting different budgets.
-        stream_key = json.dumps(
-            ["random-v1", domain, ratio.hex(), seed], separators=(",", ":")
-        ).encode("utf-8")
-        stream_seed = int.from_bytes(hashlib.sha256(stream_key).digest(), "big")
-        rng = random.Random(stream_seed)
-        selected.extend(sorted(rng.sample(identifiers, budget)))
+        # Reproduce the old 5% sample, including its exact RNG stream and budget.
+        anchor = _rng("random-v1", domain, (0.05).hex(), seed).sample(
+            identifiers, round(0.05 * len(identifiers))
+        )
+        anchor_ids = set(anchor)
+        remaining = [sid for sid in identifiers if sid not in anchor_ids]
+        # Every budget uses the same ordering for this domain and seed.
+        _rng("random-v2", domain, seed).shuffle(remaining)
+        selected.extend(sorted((anchor + remaining)[:budget]))
     return selected
 
 
