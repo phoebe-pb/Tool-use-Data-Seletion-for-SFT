@@ -7,14 +7,14 @@ Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
 ```bash
 git lfs install
 git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
-git submodule update --init third_party/tau2-bench-v1.0.1
+git submodule update --init third_party/tau2-bench-v1.0.1 third_party/NovelSum
 UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
   --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
 ```
 
 ### SFT Training
 
-Run from the repo root with the image's CUDA-compatible PyTorch (verified: Python 3.12, PyTorch 2.8.0+cu128, RTX PRO 6000 96GB).
+Run from the repo root with the image's CUDA-compatible PyTorch and Python 3.12.
 
 ```bash
 python3 -m venv --system-site-packages .venv-sft
@@ -46,6 +46,13 @@ python3 -m scripts.selection.random.select --ratio 0.10 --seed 0 \
   --output data/selected/areal/random/airline_retail_10pct_seed0_ids.txt
 ```
 
+For NovelSelect selection, use the SFT environment prepared above:
+
+```bash
+.venv-sft/bin/python -m scripts.selection.novelselect.embed
+.venv-sft/bin/python -m scripts.selection.novelselect.select --budgets 5 10 --seeds 0
+```
+
 ### Run SFT training
 
 ```bash
@@ -58,6 +65,17 @@ Monitor using:
 
 ```bash
 tail -f logs/random/run_sft.log
+```
+
+For NovelSelect training:
+
+```bash
+mkdir -p logs/novelselect
+nohup .venv-sft/bin/python scripts/training/run_sft.py \
+  --selector novelselect --budgets 5 10 --seeds 0 \
+  > logs/novelselect/run_sft.log 2>&1 < /dev/null &
+
+tail -f logs/novelselect/run_sft.log
 ```
 
 ### Tau2 Evaluation
