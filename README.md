@@ -5,8 +5,11 @@
 Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
 
 ```bash
-git lfs install
-git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
+GIT_LFS_SKIP_SMUDGE=1 git clone git@github.com:Phoebe-USYD/pb.git
+cd pb
+git lfs install --local --skip-smudge
+git config --local lfs.fetchinclude "data/selected/**"
+git lfs pull --include="data/selected/**" --exclude=""
 git submodule update --init third_party/tau2-bench-v1.0.1 third_party/NovelSum
 UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
   --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
@@ -26,16 +29,21 @@ python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwe
 
 ### Prepare AReaL candidates
 
-Keep only Airline and Retail from the raw AReaL data. Measure each SFT row with the pinned Qwen3 tokenizer and the training config, including official Tau2 v1.0.1 tool schemas. Exclude a whole trajectory if any row exceeds 32,768 tokens.
+Optional: regenerate the cached candidates. Keep only Airline and Retail from the raw AReaL data. Measure each SFT row with the pinned Qwen3 tokenizer and the training config, including official Tau2 v1.0.1 tool schemas. Exclude a whole trajectory if any row exceeds 32,768 tokens.
 
 ```bash
+git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
 .venv-sft/bin/python scripts/preprocessing/build_areal_candidate_pool.py \
   --config scripts/training/configs/qwen3_8b_lora.yaml
 ```
 
 ### Generate Selected SFT data
 
-Generate fresh seed 0 selections at 5% and 10%:
+Optional: regenerate seed 0 selections at 5% and 10%. Fetch the processed pool first:
+
+```bash
+git lfs pull --include="data/processed/areal/**" --exclude=""
+```
 
 For random selection:
 
@@ -58,7 +66,7 @@ For NovelSelect selection, use the SFT environment prepared above:
 ```bash
 mkdir -p logs/random
 nohup python3 scripts/training/run_sft.py \
-  --selector random --budgets 5 10 --seeds 0 \
+  --selector random --budgets 5 10 --seeds 0 --push-artifacts \
   > logs/random/run_sft.log 2>&1 < /dev/null &
 ```
 Monitor using:
@@ -72,7 +80,7 @@ For NovelSelect training:
 ```bash
 mkdir -p logs/novelselect
 nohup .venv-sft/bin/python scripts/training/run_sft.py \
-  --selector novelselect --budgets 5 10 --seeds 0 \
+  --selector novelselect --budgets 5 10 --seeds 0 --push-artifacts \
   > logs/novelselect/run_sft.log 2>&1 < /dev/null &
 
 tail -f logs/novelselect/run_sft.log
