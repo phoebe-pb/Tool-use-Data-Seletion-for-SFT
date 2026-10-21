@@ -2,7 +2,7 @@
 
 ### Repository and Tau2 setup
 
-Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
+Requires Git LFS, uv, and Python 3.12.
 
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 git clone \
@@ -18,38 +18,21 @@ UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
 
 ### SFT environment and model
 
-```bash
-(
-  set -eu
-  . /etc/os-release
-  case "$ID:$VERSION_ID" in
-    ubuntu:22.04) CUDA_REPO=ubuntu2204 ;;
-    ubuntu:24.04) CUDA_REPO=ubuntu2404 ;;
-    *) echo "These commands require Ubuntu 22.04 or 24.04" >&2; exit 1 ;;
-  esac
-  sudo apt-get update
-  sudo apt-get install -y build-essential wget ca-certificates
-  wget -O /tmp/cuda-keyring_1.1-1_all.deb \
-    "https://developer.download.nvidia.com/compute/cuda/repos/${CUDA_REPO}/x86_64/cuda-keyring_1.1-1_all.deb"
-  sudo dpkg -i /tmp/cuda-keyring_1.1-1_all.deb
-  sudo apt-get update
-  sudo apt-get install -y cuda-toolkit-13-0
-)
-```
-
-Run the following from the repo root. Set `CUDA_HOME` and `PATH` again in each new shell so builds use CUDA 13.0 even if an older toolkit is also installed. The PyTorch check must report CUDA 13.0 before installing `flash-attn`.
+Use a Linux x86_64 GPU environment with Python 3.12, CUDA-enabled PyTorch, and a BF16-capable NVIDIA GPU. FlashAttention 2 may require a CUDA toolkit compatible with the CUDA version used by the installed PyTorch build.
 
 ```bash
-export CUDA_HOME=/usr/local/cuda-13.0
-export PATH="$CUDA_HOME/bin:$PATH"
-nvcc --version
 nvidia-smi
+nvcc --version
+python3 -c 'import torch; print(torch.__version__, torch.version.cuda); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "no CUDA GPU")'
+
 python3 -m venv --system-site-packages .venv-sft
 source .venv-sft/bin/activate
-python -c 'import torch; print(torch.__version__, torch.version.cuda); assert torch.version.cuda == "13.0", "Use a PyTorch image built for CUDA 13.0"; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported()'
+
 python -m pip install packaging ninja
 python -m pip install --no-build-isolation -r requirements-train.txt
+
 python -c 'import scripts.training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
+
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub", allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"])'
 ```
 
