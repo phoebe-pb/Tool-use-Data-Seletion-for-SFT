@@ -4,6 +4,7 @@ peft==0.21.2
 accelerate==1.15.0
 safetensors==0.8.0
 PyYAML==6.0.3
+flash-attn==2.8.3.post2
 
 # NovelSelect selection (versions from upstream NovelSum).
 faiss-gpu-cu12==1.9.0

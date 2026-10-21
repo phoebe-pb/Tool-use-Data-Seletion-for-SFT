@@ -253,6 +253,7 @@ def main():
         cfg["model"]["name"], revision=cfg["model"]["revision"],
         cache_dir=ROOT / ".cache/huggingface/hub", local_files_only=True,
         dtype=torch.bfloat16,
+        attn_implementation=cfg["model"]["attn_implementation"],
     )
     matches = {name: sum(module_name.endswith("." + name) and isinstance(module, torch.nn.Linear)
                         for module_name, module in model.named_modules())

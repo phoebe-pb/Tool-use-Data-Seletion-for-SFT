@@ -133,6 +133,7 @@ class Runner:
         require(isinstance(cfg, dict) and all(isinstance(cfg.get(k), dict) for k in ('model', 'lora', 'training', 'runtime')),
                 'Config must contain model, lora, training and runtime mappings')
         require(cfg['model'].get('name') and cfg['model'].get('revision'), 'Model name and pinned revision are required')
+        require(cfg['model'].get('attn_implementation') == 'flash_attention_2', 'The shared trainer requires FlashAttention 2')
         require(cfg['model'].get('representation') == 'native_qwen3_observable_trajectory' and cfg['model'].get('loss_masking') == 'assistant_only',
                 'The shared trainer requires native observable Qwen3 trajectories with assistant-only supervision')
         require(not cfg['model'].get('inject_tool_schemas', False), 'Use model.inject_tau2_tool_schemas for official schemas')
@@ -230,10 +231,14 @@ class Runner:
         require(Path(sys.prefix).resolve() == (self.root / '.venv-sft').resolve(), f'Use the SFT environment: {sys.prefix}')
         require(torch.cuda.is_available() and torch.cuda.device_count() == 1 and torch.cuda.is_bf16_supported(), 'One CUDA GPU with BF16 support is required')
         require(int(os.environ.get('WORLD_SIZE', '1')) == 1, 'Only single-process training is supported')
-        with torch.no_grad():
-            x = torch.ones((1, 1, 8, 64), device='cuda', dtype=torch.bfloat16)
-            require(torch.isfinite(torch.nn.functional.scaled_dot_product_attention(x, x, x)).all().item(), 'BF16 SDPA kernel failed')
-            del x
+        from flash_attn import flash_attn_func
+        with torch.enable_grad():
+            x = torch.ones((1, 8, 1, 128), device='cuda', dtype=torch.bfloat16, requires_grad=True)
+            attention = flash_attn_func(x, x, x, causal=True)
+            require(torch.isfinite(attention).all().item(), 'BF16 FlashAttention 2 forward kernel failed')
+            attention.sum().backward()
+            require(x.grad is not None and torch.isfinite(x.grad).all().item(), 'BF16 FlashAttention 2 backward kernel failed')
+            del x, attention
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
         cache = self.root / '.cache/huggingface/hub'
@@ -245,9 +250,12 @@ class Runner:
         AutoTokenizer.from_pretrained(model['name'], revision=model['revision'], cache_dir=cache, local_files_only=True)
         model_config = AutoConfig.from_pretrained(model['name'], revision=model['revision'], cache_dir=cache, local_files_only=True)
         with init_empty_weights():
-            empty = AutoModelForCausalLM.from_config(model_config, dtype=torch.bfloat16)
+            empty = AutoModelForCausalLM.from_config(
+                model_config, dtype=torch.bfloat16, attn_implementation=model['attn_implementation'],
+            )
             empty = get_peft_model(empty, LoraConfig(**cfg['lora']))
-        require(empty.config._attn_implementation == 'sdpa' and not getattr(empty, 'is_quantized', False), 'Expected SDPA without quantization')
+        require(empty.config._attn_implementation == model['attn_implementation'] and not getattr(empty, 'is_quantized', False),
+                'Expected FlashAttention 2 without quantization')
         adapter_bytes = sum(p.numel() * p.element_size() for p in empty.parameters() if p.requires_grad)
         recipe = cfg['training'].copy()
         ratio = recipe.pop('warmup_ratio')

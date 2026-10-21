@@ -1,6 +1,7 @@
 model:
   name: Qwen/Qwen3-8B
   revision: b968826d9c46dd6066d109eabc6255188de91218
+  attn_implementation: flash_attention_2
   representation: native_qwen3_observable_trajectory
   loss_masking: assistant_only
   inject_tau2_tool_schemas: true
