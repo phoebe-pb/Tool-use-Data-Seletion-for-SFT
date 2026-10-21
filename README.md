@@ -18,20 +18,23 @@ UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
 
 ### SFT environment and model
 
-Use a Linux x86_64 GPU environment with Python 3.12, CUDA-enabled PyTorch, and a BF16-capable NVIDIA GPU. FlashAttention 2 may require a CUDA toolkit compatible with the CUDA version used by the installed PyTorch build.
+Use a Linux x86_64 GPU environment with Python 3.12, CUDA-enabled PyTorch, and a BF16-capable NVIDIA GPU. If FlashAttention 2 is built from source, the CUDA toolkit used by nvcc must be compatible with the installed PyTorch CUDA build.
+
+Create the SFT environment and install dependencies:
 
 ```bash
-nvidia-smi
-nvcc --version
-python3 -c 'import torch; print(torch.__version__, torch.version.cuda); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "no CUDA GPU")'
-
 python3 -m venv --system-site-packages .venv-sft
 source .venv-sft/bin/activate
 
 python -m pip install packaging ninja
-python -m pip install --no-build-isolation -r requirements-train.txt
 
-python -c 'import scripts.training.train_sft; import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))'
+# A100 / sm80
+FLASH_ATTN_CUDA_ARCHS=80 MAX_JOBS=4 NVCC_THREADS=2 \
+python -m pip install --no-build-isolation -r requirements-train.txt
+```
+Download the pinned Qwen3-8B model:
+
+```bash
 
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub", allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"])'
 ```
