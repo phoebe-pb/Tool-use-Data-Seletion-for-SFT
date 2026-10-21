@@ -6,10 +6,6 @@
 __pycache__/
 *.py[cod]
 
-# Reproducible data generated from raw on the training machine.
-/data/processed/
-/data/selected/
-
 # Local training and experiment outputs.
 /outputs/
 /checkpoints/
