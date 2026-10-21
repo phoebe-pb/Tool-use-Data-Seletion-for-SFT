@@ -5,12 +5,13 @@
 Requires Git LFS, uv, and a CUDA-compatible PyTorch image with Python 3.12.
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone git@github.com:Phoebe-USYD/pb.git
-cd pb
-git lfs install --local --skip-smudge
-git config --local lfs.fetchinclude "data/selected/**"
-git lfs pull --include="data/selected/**" --exclude=""
-git submodule update --init third_party/tau2-bench-v1.0.1 third_party/NovelSum
+GIT_LFS_SKIP_SMUDGE=1 git clone \
+  --recurse-submodules=third_party/tau2-bench-v1.0.1 --shallow-submodules \
+  git@github.com:Phoebe-USYD/pb.git &&
+cd pb &&
+git lfs install --local --skip-smudge &&
+git config --local lfs.fetchinclude "data/selected/**" &&
+git lfs pull --include="data/selected/**" --exclude="" &&
 UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
   --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
 ```
@@ -29,16 +30,13 @@ python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwe
 
 ## Run SFT training
 
-```bash
-mkdir -p logs/random
-nohup python3 scripts/training/run_sft.py \
-  --selector random --budgets 5 10 --seeds 0 --push-artifacts \
-  > logs/random/run_sft.log 2>&1 < /dev/null &
-```
-Monitor using:
+For Random select training:
 
 ```bash
-tail -f logs/random/run_sft.log
+mkdir -p logs/random
+nohup .venv-sft/bin/python scripts/training/run_sft.py \
+  --selector random --budgets 5 10 --seeds 0 \
+  > logs/random/run_sft.log 2>&1 < /dev/null &
 ```
 
 For NovelSelect training:
@@ -46,10 +44,8 @@ For NovelSelect training:
 ```bash
 mkdir -p logs/novelselect
 nohup .venv-sft/bin/python scripts/training/run_sft.py \
-  --selector novelselect --budgets 5 10 --seeds 0 --push-artifacts \
+  --selector novelselect --budgets 5 10 --seeds 0 \
   > logs/novelselect/run_sft.log 2>&1 < /dev/null &
-
-tail -f logs/novelselect/run_sft.log
 ```
 
 ## Tau2 evaluation
@@ -121,6 +117,7 @@ python3 -m scripts.selection.random.select --ratio 0.10 --seed 0 \
 For NovelSelect selection, use the SFT environment prepared above:
 
 ```bash
+git submodule update --init --depth 1 third_party/NovelSum &&
 .venv-sft/bin/python -m scripts.selection.novelselect.embed
 .venv-sft/bin/python -m scripts.selection.novelselect.select --budgets 5 10 --seeds 0
 ```
