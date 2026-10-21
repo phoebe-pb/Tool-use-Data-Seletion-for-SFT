@@ -10,8 +10,8 @@ GIT_LFS_SKIP_SMUDGE=1 git clone \
   git@github.com:Phoebe-USYD/pb.git &&
 cd pb &&
 git lfs install --local --skip-smudge &&
-git config --local lfs.fetchinclude "data/selected/**" &&
-git lfs pull --include="data/selected/**" --exclude="" &&
+git config --local lfs.fetchinclude "data/processed/areal/areal_traj.jsonl" &&
+git lfs pull --include="data/processed/areal/areal_traj.jsonl" --exclude="" &&
 UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
   --project third_party/tau2-bench-v1.0.1 --frozen --no-default-groups --python 3.12
 ```
@@ -85,24 +85,24 @@ tail -f "$LOG_FILE"
 
 ## Optionally reproduce selection
 
-Skip this section when using the downloaded selected datasets.
+Skip this section when using the downloaded canonical trajectories and selected ID files.
 
 ### Prepare AReaL candidates
 
-Regenerate the cached candidates. Keep only Airline and Retail from the raw AReaL data. Measure each SFT row with the pinned Qwen3 tokenizer and the training config, including official Tau2 v1.0.1 tool schemas. Exclude a whole trajectory if any row exceeds 32,768 tokens.
+Build observable Airline/Retail trajectories with a 32,768-token limit.
 
 ```bash
 git lfs pull --include="data/raw/areal/tau2_sft_train.jsonl" --exclude=""
-.venv-sft/bin/python scripts/preprocessing/build_areal_candidate_pool.py \
+.venv-sft/bin/python scripts/preprocessing/build_areal_trajectories.py \
   --config scripts/training/configs/qwen3_8b_lora.yaml
 ```
 
-### Generate selected SFT data
+### Generate selected trajectory IDs
 
 Regenerate seed 0 selections at 5% and 10%. If you skipped candidate regeneration, fetch the processed pool first:
 
 ```bash
-git lfs pull --include="data/processed/areal/**" --exclude=""
+git lfs pull --include="data/processed/areal/areal_traj.jsonl" --exclude=""
 ```
 
 For random selection:

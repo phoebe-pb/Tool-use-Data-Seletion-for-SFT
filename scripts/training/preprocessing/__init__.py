@@ -1,5 +1,5 @@
-"""Reusable, tokenizer-independent preprocessing for SFT data."""
+"""Shared native observable-trajectory rendering and supervision."""
 
-from .qwen3_adapter import adapt_areal_message, adapt_areal_row
+from .qwen3_trajectory import render_trajectory, encode_trajectory_assistant_only
 
-__all__ = ["adapt_areal_message", "adapt_areal_row"]
+__all__ = ["render_trajectory", "encode_trajectory_assistant_only"]

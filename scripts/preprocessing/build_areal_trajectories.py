@@ -1,201 +1,219 @@
-"""Reconstruct Airline/Retail candidates from the length-filtered SFT pool."""
+"""Build observable full AReaL trajectories and filter exact native Qwen3 lengths.
 
-from collections import Counter
-from hashlib import sha256
-from pathlib import Path
-from tempfile import NamedTemporaryFile
+The maximum released turn_index defines each trajectory. Reasoning is removed
+once here, before rendering or publishing. Earlier cumulative rows provide only
+metadata/duplicate validation, never the definition of training supervision.
+"""
+
 import argparse
+from collections import Counter
+from copy import deepcopy
 import hashlib
 import json
+from pathlib import Path
 import re
-import time
+import sys
+from tempfile import NamedTemporaryFile
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
-def encoded(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+from scripts.selection.common import digest
+from scripts.training.preprocessing.qwen3_trajectory import MAX_SEQUENCE_TOKENS, render_trajectory
+from scripts.training.preprocessing.tau2_tools import get_tau2_domain_tools
 
-
-def canonicalize(messages, sid):
-    result, counts = [], Counter()
-    for message in messages:
-        if not isinstance(message, dict) or not isinstance(message.get("role"), str):
-            raise ValueError(f"{sid}: expected message dictionaries with string roles")
-        if message["role"] == "assistant":
-            message = dict(message)
-            if "thinking" in message:
-                thinking = message.pop("thinking")
-                if "reasoning" in message:
-                    if encoded(thinking) != encoded(message["reasoning"]):
-                        raise ValueError(f"{sid}: conflicting thinking/reasoning values")
-                    counts["equal_duplicate_thinking_fields_removed"] += 1
-                else:
-                    message["reasoning"] = thinking
-                    counts["thinking_to_reasoning_renames"] += 1
-            if "reasoning" in message and message["reasoning"] == "":
-                del message["reasoning"]
-                counts["empty_reasoning_fields_removed"] += 1
-        result.append(message)
-    return result, counts
-
-
-def fingerprints(messages):
-    return [sha256(encoded(message).encode("utf-8")).digest() for message in messages]
-
-
-def require_equal(actual, expected, label):
-    if actual != expected:
-        raise ValueError(f"Validation failed for {label}: observed {actual!r}, expected {expected!r}")
-
-
-
-
-metadata_fields = {
-    "Airline": ("source_dialog_id", "seed_pattern_task_id", "reason_for_call", "correct", "reward"),
-    "Retail": ("source_dialog_id", "reason_for_call", "scenario_id", "correct", "reward"),
+RAW = ROOT / 'data/raw/areal/tau2_sft_train.jsonl'
+OUTPUT = ROOT / 'data/processed/areal/areal_traj.jsonl'
+CONFIG = ROOT / 'scripts/training/configs/qwen3_8b_lora.yaml'
+METADATA_FIELDS = {
+    'Airline': ('source_dialog_id', 'seed_pattern_task_id', 'reason_for_call', 'correct', 'reward'),
+    'Retail': ('source_dialog_id', 'reason_for_call', 'scenario_id', 'correct', 'reward'),
 }
 
 
-def build_trajectories(source, destination):
-    """Reconstruct complete processed trajectories; retain released target gaps."""
-    started = time.perf_counter()
-    source, destination = Path(source), Path(destination)
-    if destination.resolve() == source.resolve() or (destination.exists() and destination.samefile(source)):
-        raise ValueError("Output must differ from the SFT input")
-    out = destination.parent
-    initial_stat = source.stat()
-    groups, input_counts, raw_hash = {}, Counter(), sha256()
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
-    # Retain only final trajectories, message hashes, indices, and constant metadata.
-    with source.open("rb") as stream:
-        for row_number, line in enumerate(stream, 1):
-            raw_hash.update(line)
-            input_counts["total_raw_rows"] += 1
-            try:
-                row = json.loads(line)
-            except (ValueError, UnicodeDecodeError) as error:
-                raise ValueError(f"Invalid JSON at raw line {row_number}") from error
-            if not isinstance(row, dict) or not isinstance(row.get("metadata"), dict):
-                raise ValueError(f"Invalid row/metadata structure at raw line {row_number}")
-            metadata = row["metadata"]
-            sid = metadata.get("source_dialog_id")
-            # Same ID-based domain rule as the audits, without changing stored IDs.
-            match = re.match(r"^(airline|retail|telecom)(?:$|[^a-z])", sid.strip().lower()) if isinstance(sid, str) else None
-            if not isinstance(sid, str) or not sid.strip():
-                raise ValueError(f"Invalid source_dialog_id at raw line {row_number}")
-            domain = match[1].title() if match else "Telecom" if "task_id" in metadata else "Unknown"
-            if domain not in metadata_fields:
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def observable_messages(row):
+    messages = deepcopy(row['messages'] + [row['answer']])
+    # The released current-answer schema differs from reconstructed history.
+    # Normalize only this raw boundary, then remove reasoning once below.
+    answer = messages[-1]
+    if 'thinking' in answer:
+        value = answer.pop('thinking')
+        require('reasoning' not in answer or answer['reasoning'] == value,
+                'Raw final answer has conflicting reasoning values')
+        answer['reasoning'] = value
+    for message in messages:
+        if message['role'] == 'assistant':
+            message.pop('reasoning', None)
+    return messages
+
+
+def validate_published(value):
+    """Assert the boundary contract; never repair downstream representations."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            require(not {'reasoning', 'thinking', 'reasoning_content'} & item.keys(),
+                    'Published trajectory must contain only observable fields')
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
+def reconstruct(source):
+    groups = {}
+    raw_rows = 0
+    with source.open('rb') as stream:
+        for number, line in enumerate(stream, 1):
+            row = json.loads(line)
+            metadata = row['metadata']
+            sid = metadata.get('source_dialog_id')
+            require(isinstance(sid, str) and bool(sid.strip()) and '\n' not in sid and '\r' not in sid,
+                    f'Raw line {number}: invalid source_dialog_id')
+            domain = sid.split('_dialog_', 1)[0].title()
+            if domain not in METADATA_FIELDS:
                 continue
-            input_counts["airline_retail_raw_rows"] += 1
-            index = metadata.get("turn_index")
-            if type(index) is not int:
-                raise ValueError(f"{sid}: non-integer turn_index at raw line {row_number}")
-            retained_fields = metadata_fields[domain]
-            if any(field not in metadata for field in retained_fields):
-                raise ValueError(f"{sid}: missing retained metadata field at raw line {row_number}")
-            retained = {"domain": domain, **{field: metadata[field] for field in retained_fields}}
-            if not isinstance(row.get("messages"), list) or not isinstance(row.get("answer"), dict):
-                raise ValueError(f"{sid}: invalid messages/answer at raw line {row_number}")
-            messages, _ = canonicalize(row["messages"] + [row["answer"]], sid)
-            if messages[-1]["role"] != "assistant":
-                raise ValueError(f"{sid}: released answer is not an assistant message")
-            require_equal(sum(m["role"] == "assistant" for m in messages[:-1]), index + 1, f"{sid}: released target ordinal {index}")
-            group = groups.setdefault(sid, {"domain": domain, "metadata": retained, "records": {}, "last_index": None})
-            require_equal(group["domain"], domain, f"{sid}: domain consistency")
-            for field in retained_fields:
-                if encoded(group["metadata"][field]) != encoded(retained[field]):
-                    raise ValueError(f"{sid}: metadata consistency failure for {field} at raw line {row_number}")
-            if index in group["records"]:
-                raise ValueError(f"{sid}: duplicate released turn_index {index}")
-            hashes = fingerprints(messages)
-            group["records"][index] = hashes
-            if group["last_index"] is None or index > group["last_index"]:
-                group.update({"last_index": index, "messages": messages, "final_hashes": hashes})
+            require(re.fullmatch(r'(airline|retail)_dialog_\d+', sid) is not None,
+                    f'Raw line {number}: invalid Airline/Retail source_dialog_id')
+            raw_rows += 1
+            turn = metadata.get('turn_index')
+            require(type(turn) is int and turn >= 0, f'{sid}: invalid turn_index')
+            require(isinstance(row.get('messages'), list) and bool(row['messages']) and
+                    all(isinstance(m, dict) and m.get('role') in ('system', 'user', 'assistant', 'tool')
+                        for m in row['messages']), f'{sid}: invalid messages')
+            require(isinstance(row.get('answer'), dict) and row['answer'].get('role') == 'assistant',
+                    f'{sid}: expected assistant answer')
+            require(row['messages'][0]['role'] == 'system', f'{sid}: missing leading system policy')
+            fields = METADATA_FIELDS[domain]
+            require(all(field in metadata for field in fields), f'{sid}: missing conversation metadata')
+            retained = {'domain': domain, **{field: metadata[field] for field in fields}}
+            # Every conversation-level field must be consistent, including any
+            # released fields not published in the compact canonical metadata.
+            constant = {key: value for key, value in metadata.items() if key != 'turn_index'}
+            group = groups.setdefault(sid, {'metadata': retained, 'constant': constant,
+                                            'turns': set(), 'max_turn': -1})
+            require(encoded(group['constant']) == encoded(constant), f'{sid}: inconsistent metadata')
+            require(turn not in group['turns'], f'{sid}: duplicate turn_index {turn}')
+            group['turns'].add(turn)
+            if turn > group['max_turn']:
+                group['max_turn'] = turn
+                group['row'] = row
+    require(groups and {g['metadata']['domain'] for g in groups.values()} == set(METADATA_FIELDS),
+            'Expected Airline and Retail trajectories')
+    return groups, raw_rows
 
-    if (source.stat().st_size, source.stat().st_mtime_ns) != (initial_stat.st_size, initial_stat.st_mtime_ns):
-        raise RuntimeError("Raw input changed while building; processed outputs were not written")
-    domain_counts, missing_by_domain = Counter(), Counter()
-    released_records = gap_dialogues = missing_indices = 0
-    for sid, group in groups.items():
-        indices = sorted(group["records"])
-        require_equal(indices[0], 0, f"{sid}: first released turn_index")
-        for index, prefix in group["records"].items():
-            if group["final_hashes"][:len(prefix)] != prefix:
-                raise ValueError(f"{sid}: prefix compatibility failure at released turn_index {index}")
-        assistant_count = sum(message["role"] == "assistant" for message in group["messages"])
-        if assistant_count < 1:
-            raise ValueError(f"{sid}: no assistant messages in reconstructed trajectory")
-        require_equal(assistant_count - 1, indices[-1] + 1, f"{sid}: final indexed assistant count")
-        missing = sum(b - a - 1 for a, b in zip(indices, indices[1:]))
-        gap_dialogues += missing > 0
-        missing_indices += missing
-        missing_by_domain[group["domain"]] += missing
-        released_records += len(indices)
-        domain_counts[group["domain"]] += 1
-        group["final_hashes"] = fingerprints(group["messages"])
 
-    require_equal(released_records, input_counts["airline_retail_raw_rows"], "all input SFT rows reconstructed")
-    if not groups or set(domain_counts) != set(metadata_fields):
-        raise ValueError("Expected both Airline and Retail trajectories")
-    candidates = groups
-    out.mkdir(parents=True, exist_ok=True)
-    temporary_paths = []
+def build_trajectories(source, destination, tokenizer, *, max_sequence_tokens=MAX_SEQUENCE_TOKENS,
+                       expected_ids=None):
+    source, destination = Path(source), Path(destination)
+    require(destination.resolve() != source.resolve() and
+            not (destination.exists() and destination.samefile(source)), 'Output aliases raw input')
+    before = digest(source)
+    groups, raw_rows = reconstruct(source)
+    tools = {domain: get_tau2_domain_tools(domain.lower()) for domain in METADATA_FIELDS}
+    retained, excluded, lengths = [], Counter(), []
+    for sid, group in sorted(groups.items(), key=lambda item: (item[1]['metadata']['domain'], item[0])):
+        domain = group['metadata']['domain']
+        row = {'messages': observable_messages(group['row']), 'metadata': group['metadata']}
+        validate_published(row)
+        ids = render_trajectory(tokenizer, row['messages'], tools=tools[domain])
+        require(isinstance(ids, list) and all(type(i) is int for i in ids), 'Expected flat token IDs')
+        lengths.append(len(ids))
+        if len(ids) > max_sequence_tokens:
+            excluded[domain] += 1
+        else:
+            retained.append(row)
+    identifiers = [row['metadata']['source_dialog_id'] for row in retained]
+    require(len(identifiers) == len(set(identifiers)), 'Duplicate published trajectory')
+    require(len(retained) + sum(excluded.values()) == len(groups), 'Incomplete trajectory coverage')
+    if expected_ids is not None:
+        expected = set(expected_ids)
+        require(set(identifiers) == expected,
+                f'Candidate IDs changed: removed={sorted(expected-set(identifiers))}, '
+                f'added={sorted(set(identifiers)-expected)}')
+    require(digest(source) == before, 'Raw input changed during preprocessing')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
     try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=out, prefix=".trajectories-", suffix=".tmp", delete=False) as stream:
-            trajectory_temp = Path(stream.name)
-            temporary_paths.append(trajectory_temp)
-            for sid, group in sorted(candidates.items(), key=lambda item: (item[1]["domain"], item[0])):
-                trajectory = {"messages": group["messages"], "metadata": group["metadata"]}
-                stream.write(json.dumps(trajectory, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
-        # Validate the serialized candidate pool before publishing it atomically.
-        seen, final_counts = set(), Counter()
-        with trajectory_temp.open(encoding="utf-8") as stream:
-            for line in stream:
-                trajectory = json.loads(line)
-                require_equal(set(trajectory), {"messages", "metadata"}, "output top-level fields")
-                pending = [trajectory]
-                forbidden = {"turn_index", "missing_standalone_record_turn_indices", "released_sft_turn_indices"}
-                while pending:
-                    value = pending.pop()
-                    if isinstance(value, dict):
-                        if forbidden & value.keys():
-                            raise ValueError("Output contains reconstruction bookkeeping fields")
-                        pending.extend(value.values())
-                    elif isinstance(value, list):
-                        pending.extend(value)
-                metadata = trajectory["metadata"]
-                domain, sid = metadata["domain"], metadata["source_dialog_id"]
-                require_equal(set(metadata), {"domain", *metadata_fields[domain]}, f"{sid}: output metadata fields")
-                if sid in seen or sid not in candidates:
-                    raise ValueError(f"{sid}: duplicate or unexpected output trajectory")
-                seen.add(sid)
-                group = candidates[sid]
-                require_equal(encoded(metadata), encoded(group["metadata"]), f"{sid}: serialized metadata")
-                require_equal(fingerprints(trajectory["messages"]), group["final_hashes"], f"{sid}: serialized full trajectory")
-                final_counts[domain] += 1
-        require_equal(seen, set(candidates), "output source_dialog_id coverage")
-        require_equal(final_counts, domain_counts, "serialized domain counts")
-        with source.open("rb") as stream:
-            require_equal(hashlib.file_digest(stream, "sha256").hexdigest(), raw_hash.hexdigest(), "raw input SHA256 unchanged")
-        require_equal((source.stat().st_size, source.stat().st_mtime_ns),
-                      (initial_stat.st_size, initial_stat.st_mtime_ns), "raw input size/mtime unchanged")
-        trajectory_temp.replace(destination)
+        with NamedTemporaryFile('w', encoding='utf-8', dir=destination.parent,
+                                prefix='.observable-trajectories-', delete=False) as stream:
+            temporary = Path(stream.name)
+            for row in retained:
+                # Preserve nested argument insertion order: native Qwen3's
+                # tojson filter does not sort keys. Changing it at publication
+                # would change the sequence measured above.
+                stream.write(json.dumps(row, ensure_ascii=False, separators=(',', ':'),
+                                        allow_nan=False) + '\n')
+        # Verify the actual bytes to be published, including all rendered lengths.
+        with temporary.open() as stream:
+            saved = [json.loads(line) for line in stream]
+        require(saved == retained, 'Serialized trajectory mismatch')
+        require(digest(source) == before, 'Raw input changed before publication')
+        temporary.replace(destination)
     finally:
-        for path in temporary_paths:
-            path.unlink(missing_ok=True)
-    runtime = time.perf_counter() - started
-    return {"output": str(destination), "trajectories": len(seen), "domains": dict(final_counts),
-            "sft_rows": released_records, "non_contiguous_dialogues": gap_dialogues,
-            "missing_released_turn_indices": missing_indices, "runtime_seconds": runtime}
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return {'original_trajectories': len(groups), 'retained_trajectories': len(retained),
+            'retained_by_domain': dict(Counter(row['metadata']['domain'] for row in retained)),
+            'over_limit_by_domain': dict(excluded), 'raw_rows': raw_rows,
+            'max_original_tokens': max(lengths), 'raw_sha256': before,
+            'output_sha256': digest(destination), 'max_sequence_tokens': max_sequence_tokens}
 
 
 def main():
-    root = Path(__file__).resolve().parents[2]
-    parser = argparse.ArgumentParser(description="Reconstruct Airline/Retail trajectories from processed SFT rows.")
-    parser.add_argument("--input", type=Path, default=root / "data/processed/areal/areal_sft.jsonl")
-    parser.add_argument("--output", type=Path, default=root / "data/processed/areal/areal_traj.jsonl")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input', type=Path, default=RAW)
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    parser.add_argument('--config', type=Path, default=CONFIG)
+    parser.add_argument('--expect-ids-from', type=Path,
+                        help='Verify the eligible IDs match an existing trajectory pool before publishing')
+    parser.add_argument('--cache-dir', type=Path, default=ROOT / '.cache/huggingface/hub')
+    parser.add_argument('--allow-download', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(build_trajectories(args.input, args.output), sort_keys=True))
+    import yaml
+    from transformers import AutoTokenizer
+    cfg = yaml.safe_load(args.config.read_text())
+    model = cfg['model']
+    watched = [args.input, args.config, Path(__file__),
+               ROOT / 'scripts/training/preprocessing/qwen3_trajectory.py',
+               ROOT / 'scripts/training/preprocessing/tau2_tools.py']
+    require(all(args.output.resolve() != path.resolve() and
+                not (args.output.exists() and args.output.samefile(path)) for path in watched),
+            'Output aliases an input/config/source file')
+    snapshots = {path: digest(path) for path in watched}
+    expected_ids = None
+    if args.expect_ids_from:
+        with args.expect_ids_from.open() as stream:
+            expected_ids = [json.loads(line)['metadata']['source_dialog_id'] for line in stream]
+        require(len(expected_ids) == len(set(expected_ids)), 'Duplicate baseline ID')
+    require(model.get('inject_tau2_tool_schemas') is True, 'Official Tau2 schemas are required')
+    require(re.fullmatch(r'[0-9a-f]{40}', model.get('revision', '')) is not None,
+            'Model/tokenizer revision must be pinned to a commit')
+    require(model.get('max_sequence_tokens') == MAX_SEQUENCE_TOKENS and
+            cfg['runtime'].get('truncation') is False, 'Require 32768 tokens and no truncation')
+    tokenizer = AutoTokenizer.from_pretrained(model['name'], revision=model['revision'],
+                                             cache_dir=args.cache_dir, local_files_only=not args.allow_download)
+    # Build into a temporary path; check all code/config hashes before publication.
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=args.output.parent, prefix='.trajectory-build-', delete=False) as stream:
+        staged = Path(stream.name)
+    try:
+        result = build_trajectories(args.input, staged, tokenizer, expected_ids=expected_ids)
+        require(all(digest(path) == value for path, value in snapshots.items()), 'Source/config changed')
+        staged.replace(args.output)
+    finally:
+        staged.unlink(missing_ok=True)
+    print(json.dumps(result, sort_keys=True))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -1,13 +1,12 @@
 """Render AReaL trajectories and compute Qwen3 mean embeddings for NovelSelect."""
 
 import argparse
-from copy import deepcopy
 from importlib import metadata
 import json
 from pathlib import Path
 
 from scripts.selection.common import digest, load_candidates
-from scripts.training.preprocessing.qwen3_adapter import adapt_areal_row
+from scripts.training.preprocessing.qwen3_trajectory import render_trajectory as render_messages
 from scripts.training.preprocessing.tau2_tools import get_tau2_domain_tools
 from scripts.selection.novelselect.upstream import UPSTREAM, embed_files
 
@@ -45,20 +44,7 @@ def artifact_record(path, cache):
 
 
 def render_trajectory(row, tokenizer, model, tools):
-    # Reconstruction canonicalizes the final answer's thinking to reasoning.
-    # Restore that field before reusing the training adapter's current-answer rule.
-    answer = deepcopy(row["messages"][-1])
-    if "reasoning" in answer:
-        answer["thinking"] = answer.pop("reasoning")
-    adapted = adapt_areal_row(
-        {"messages": row["messages"][:-1], "answer": answer},
-        include_historical_reasoning=model.get("include_historical_reasoning", False),
-    )
-    options = {"tools": tools} if tools is not None else {}
-    return tokenizer.apply_chat_template(
-        adapted["messages"] + [adapted["answer"]],
-        tokenize=False, add_generation_prompt=False, **options,
-    )
+    return render_messages(tokenizer, row["messages"], tools=tools, tokenize=False)
 
 
 def prepare(input_path, config_path, cache):
@@ -69,14 +55,18 @@ def prepare(input_path, config_path, cache):
     sources = [input_path, config_path, Path(__file__),
                ROOT / "scripts/selection/novelselect/upstream.py",
                ROOT / "scripts/selection/common.py",
-               ROOT / "scripts/training/preprocessing/qwen3_adapter.py",
+               ROOT / "scripts/training/preprocessing/qwen3_trajectory.py",
                ROOT / "scripts/training/preprocessing/tau2_tools.py",
                ROOT / "requirements-train.txt",
                UPSTREAM / "embedding.py", UPSTREAM / "utils.py", UPSTREAM / "novelselect.py"]
     source_records = [file_record(path) for path in sources]
     model = yaml.safe_load(config_path.read_text())["model"]
+    if (model.get("representation") != "native_qwen3_observable_trajectory" or
+            model.get("inject_tau2_tool_schemas") is not True or
+            model.get("max_sequence_tokens") != MAX_LENGTH):
+        raise ValueError("Require observable trajectories, official Tau2 schemas, and the 32768-token limit")
     tokenizer = AutoTokenizer.from_pretrained(
-        model["name"], revision=model["revision"], cache_dir=str(ROOT / ".cache/huggingface/hub"),
+        model["name"], revision=model["revision"], cache_dir=str(ROOT / ".cache/huggingface/hub"), local_files_only=True,
     )
     rows = {domain: {} for domain in DOMAINS}
     with input_path.open(encoding="utf-8") as stream:
@@ -86,7 +76,7 @@ def prepare(input_path, config_path, cache):
             if domain in rows:
                 rows[domain][row["metadata"]["source_dialog_id"]] = row
     # Invalidate a previous completion marker before replacing any cached artifact.
-    manifest = {"version": 1, "stage": "preparing", "sources": source_records,
+    manifest = {"version": 2, "stage": "preparing", "sources": source_records,
                 "model": model, "max_length": MAX_LENGTH, "pooling": "MEAN",
                 "normalize_embeddings": False, "domains": {}}
     write_json(cache / "manifest.json", manifest)
@@ -114,7 +104,7 @@ def embed(cache, manifest, gpu_id):
 
     model = manifest["model"]
     snapshot = snapshot_download(
-        model["name"], revision=model["revision"], cache_dir=str(ROOT / ".cache/huggingface/hub"),
+        model["name"], revision=model["revision"], cache_dir=str(ROOT / ".cache/huggingface/hub"), local_files_only=True,
         allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"],
     )
     paths = {str(cache / entry["text"]["path"]): str(cache / domain.lower() / "embeddings/0.json")

@@ -1,10 +1,10 @@
 model:
   name: Qwen/Qwen3-8B
   revision: b968826d9c46dd6066d109eabc6255188de91218
-  representation: native_qwen3_thinking
-  loss_masking: current_answer_only
+  representation: native_qwen3_observable_trajectory
+  loss_masking: assistant_only
   inject_tau2_tool_schemas: true
-  include_historical_reasoning: false
+  max_sequence_tokens: 32768
 lora:
   r: 64
   lora_alpha: 128

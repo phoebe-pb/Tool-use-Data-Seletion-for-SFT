@@ -45,13 +45,16 @@ class TransformersEmbedder:
         with torch.inference_mode():
             for text in tqdm(texts, desc="Embedding trajectories"):
                 inputs = self.tokenizer(
-                    text, return_tensors="pt", truncation=True, max_length=self.max_length,
+                    text, return_tensors="pt", truncation=False, add_special_tokens=False,
                 ).to(self.device)
+                if inputs["input_ids"].shape[1] > self.max_length:
+                    raise ValueError("Canonical trajectory exceeds embedding length limit; rebuild preprocessing")
                 hidden = self.model(**inputs, use_cache=False).last_hidden_state
                 mask = inputs["attention_mask"].bool().unsqueeze(-1)
                 hidden.masked_fill_(~mask, 0)
                 pooled = hidden.sum(dim=1, dtype=torch.float32) / mask.sum(dim=1)
                 outputs.append(pooled[0].cpu().tolist())
+                del hidden, mask, pooled, inputs
         return outputs
 
 

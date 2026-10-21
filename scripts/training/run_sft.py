@@ -23,6 +23,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 DEFAULT_CONFIG = Path('scripts/training/configs/qwen3_8b_lora.yaml')
 
 
@@ -80,6 +81,7 @@ def parse_args(argv=None):
     parser.add_argument('--budgets', type=budget, nargs='+', default=[5, 10])
     parser.add_argument('--seeds', type=seed, nargs='+', default=[0])
     parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument('--data', type=Path, default=Path('data/processed/areal/areal_traj.jsonl'))
     parser.add_argument('--data-dir', type=Path, help='Default: data/selected/areal/<selector>')
     parser.add_argument('--data-prefix', type=name, default='airline_retail')
     mode = parser.add_mutually_exclusive_group()
@@ -100,6 +102,7 @@ class Runner:
         self.logs = self.root / 'logs' / self.selector
         self.config = self.resolve(args.config)
         self.data_dir = self.resolve(args.data_dir) if args.data_dir else self.root / 'data/selected/areal' / self.selector
+        self.data = self.resolve(args.data)
         self.current = 'preflight'
         self.environment = {**os.environ, 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'PYTHONUNBUFFERED': '1'}
 
@@ -130,41 +133,29 @@ class Runner:
         require(isinstance(cfg, dict) and all(isinstance(cfg.get(k), dict) for k in ('model', 'lora', 'training', 'runtime')),
                 'Config must contain model, lora, training and runtime mappings')
         require(cfg['model'].get('name') and cfg['model'].get('revision'), 'Model name and pinned revision are required')
-        require(cfg['model'].get('representation') == 'native_qwen3_thinking' and cfg['model'].get('loss_masking') == 'current_answer_only',
-                'The shared trainer requires native Qwen3/current-answer-only supervision')
+        require(cfg['model'].get('representation') == 'native_qwen3_observable_trajectory' and cfg['model'].get('loss_masking') == 'assistant_only',
+                'The shared trainer requires native observable Qwen3 trajectories with assistant-only supervision')
         require(not cfg['model'].get('inject_tool_schemas', False), 'Use model.inject_tau2_tool_schemas for official schemas')
-        for field in ('inject_tau2_tool_schemas', 'include_historical_reasoning'):
-            require(type(cfg['model'].get(field, False)) is bool, f'model.{field} must be boolean')
+        require(cfg['model'].get('inject_tau2_tool_schemas') is True and cfg['model'].get('max_sequence_tokens') == 32768,
+                'Official Tau2 schemas and a 32768-token limit are required')
         require(not cfg['runtime'].get('truncation', False) and not cfg['runtime'].get('packing', False), 'The trainer does not truncate or pack')
         require(cfg['training'].get('bf16') is True, 'The shared trainer requires BF16')
         require(cfg['training'].get('save_total_limit') == 1, 'Keep save_total_limit=1 for the checkpoint/disk policy')
         return cfg
 
-    def inspect_data(self, source):
-        initial = source.stat()
-        digest, ids, turns, domains, rows = hashlib.sha256(), set(), set(), Counter(), 0
-        with source.open('rb') as stream:
-            for number, line in enumerate(stream, 1):
-                require(not line.startswith(b'version https://git-lfs.github.com/spec/v1'), f'Hydrate SFT input first: {source}')
-                digest.update(line)
-                row = json.loads(line)
-                meta = row['metadata']
-                sid, turn = meta['source_dialog_id'], meta['turn_index']
-                require(isinstance(sid, str) and sid.strip() and '\n' not in sid and '\r' not in sid, f'{source}:{number}: invalid ID')
-                require(type(turn) is int and (sid, turn) not in turns, f'{source}:{number}: invalid/duplicate SFT turn')
-                require(isinstance(row['messages'], list) and row['answer'].get('role') == 'assistant', f'{source}:{number}: expected messages and assistant answer')
-                ids.add(sid)
-                turns.add((sid, turn))
-                domains[sid.split('_dialog_', 1)[0]] += 1
-                rows += 1
-        require(rows > 0, f'Empty SFT data: {source}')
-        require((source.stat().st_size, source.stat().st_mtime_ns) == (initial.st_size, initial.st_mtime_ns), f'Data changed during validation: {source}')
-        ids_path = source.with_name(source.name.removesuffix('_sft.jsonl') + '_ids.txt')
-        if ids_path.exists():
-            selected = ids_path.read_text().splitlines()
-            require(len(selected) == len(set(selected)) and set(selected) == ids, f'SFT rows and selected IDs differ: {ids_path}')
-        return dict(source_row_count=rows, trajectories=len(ids), domains=dict(domains), source_sha256=digest.hexdigest(),
-                    ids_path=self.label(ids_path) if ids_path.exists() else None)
+    def inspect_data(self, source, ids_path, percent):
+        from scripts.selection.common import load_candidates, validate_selected_ids
+        before, ids_hash = sha(source), sha(ids_path)
+        candidates = load_candidates(source, ('Airline', 'Retail'))
+        selected = validate_selected_ids(ids_path.read_text().splitlines(), candidates)
+        domains = Counter(sid.split('_dialog_', 1)[0] for sid in selected)
+        expected = {domain.lower(): round(percent / 100 * len(ids)) for domain, ids in candidates.items()}
+        require(dict(domains) == {domain: count for domain, count in expected.items() if count},
+                f'Selected trajectory domain budgets differ: {dict(domains)} vs {expected}')
+        require(len(selected) == sum(expected.values()), 'Selected trajectory count differs from budget')
+        require(sha(source) == before and sha(ids_path) == ids_hash, 'Data/IDs changed during validation')
+        return dict(trajectories=len(selected), domains=dict(domains), source_sha256=before,
+                    ids_path=self.label(ids_path), ids_sha256=ids_hash)
 
     def plan(self):
         cfg = self.config_check()
@@ -172,9 +163,10 @@ class Runner:
         for percent in self.args.budgets:
             for run_seed in self.args.seeds:
                 run_name = f'{percent}pct_seed{run_seed}'
-                source = self.data_dir / f'{self.args.data_prefix}_{run_name}_sft.jsonl'
-                require(source.is_file(), f'Selected SFT file missing: {source}')
-                stats = self.inspect_data(source)
+                source = self.data
+                ids_path = self.data_dir / f'{self.args.data_prefix}_{run_name}_ids.txt'
+                require(source.is_file() and ids_path.is_file(), f'Canonical data or selection IDs missing: {source}, {ids_path}')
+                stats = self.inspect_data(source, ids_path, percent)
                 if cfg['model'].get('inject_tau2_tool_schemas', False):
                     require(set(stats['domains']) <= {'airline', 'retail'}, 'Official schema injection currently supports Airline/Retail')
                 output = self.root / 'outputs' / self.selector / run_name
@@ -187,7 +179,7 @@ class Runner:
                                  source_data_path=self.label(source), config_path=self.label(self.config),
                                  output_dir=self.label(output), artifact_dir=self.label(artifact), log_path=self.label(log_path),
                                  command=[self.python, str(self.root / 'scripts/training/train_sft.py'), '--config', str(self.config),
-                                          '--data', str(source), '--output-dir', str(output), '--seed', str(run_seed)], **stats))
+                                          '--data', str(source), '--ids', str(ids_path), '--output-dir', str(output), '--seed', str(run_seed)], **stats))
         return dict(timestamp=stamp(), selector=self.selector, config=cfg, config_sha256=sha(self.config), runs=runs)
 
     def input_hashes(self, info):
@@ -311,17 +303,21 @@ class Runner:
     def collect(self, info, inputs, runtime, start, end, elapsed):
         output, artifact = self.root / info['output_dir'], self.root / info['artifact_dir']
         summary, run_config = read_json(output / 'timing_summary.json'), read_json(output / 'run_config.json')
-        require(summary['status'] == 'completed' and summary['finite_loss'] is True and summary['source_unchanged'] and math.isfinite(summary['last_loss']), 'Training did not complete with finite loss and unchanged data')
+        require(summary['status'] == 'completed' and summary['source_unchanged'], 'Training did not complete with unchanged data')
         steps = run_config['total_optimizer_steps']
         require(summary['completed_optimizer_steps'] == steps and run_config['timing_callback_stop_after'] is None, 'Training stopped before its full schedule')
-        require(run_config['sft_rows'] == info['source_row_count'] and run_config['seed'] == info['seed'], 'Training data/seed mismatch')
+        require(run_config['trajectories'] == info['trajectories'] and run_config['seed'] == info['seed'], 'Training data/seed mismatch')
         require(run_config['source_sha256_before'] == inputs[info['source_data_path']], 'Training data hash mismatch')
+        require(run_config['ids_sha256_before'] == inputs[info['ids_path']], 'Selected ID hash mismatch')
         from safetensors import safe_open
         require((output / 'adapter_config.json').is_file(), 'Adapter config missing')
         with safe_open(output / 'adapter_model.safetensors', framework='pt', device='cpu') as weights:
             require(len(weights.keys()) > 0 and all('lora_' in key for key in weights.keys()), 'Invalid LoRA weights')
         trainer_state = output / f'checkpoint-{steps}' / 'trainer_state.json'
-        require(read_json(trainer_state)['global_step'] == steps, 'Final checkpoint state mismatch')
+        state = read_json(trainer_state)
+        require(state['global_step'] == steps, 'Final checkpoint state mismatch')
+        losses = [entry['loss'] for entry in state['log_history'] if 'loss' in entry]
+        require(losses and all(math.isfinite(loss) for loss in losses), 'Native Trainer loss logs are missing or non-finite')
         artifact.mkdir(parents=True, exist_ok=False)
         # Keep the final adapter bundle compact; diagnostics stay in outputs/ and logs/.
         names = ['adapter_model.safetensors', 'adapter_config.json', 'run_config.json']
@@ -373,7 +369,7 @@ class Runner:
             receipt = statuses[self.current]
             if receipt is None:
                 inputs = self.input_hashes(info)
-                require(inputs[info['source_data_path']] == info['source_sha256'] and inputs[self.label(self.config)] == report['config_sha256'], 'Data/config changed since validation')
+                require(inputs[info['source_data_path']] == info['source_sha256'] and inputs[info['ids_path']] == info['ids_sha256'] and inputs[self.label(self.config)] == report['config_sha256'], 'Data/config changed since validation')
                 self.idle_gpu()
                 self.verify_inputs(inputs)
                 start, began = stamp(), time.monotonic()
@@ -400,7 +396,7 @@ class Runner:
     def run(self):
         report = self.plan()
         for info in report['runs']:
-            print(f"{self.selector}/{info['run_name']}: {info['source_row_count']} rows, {info['trajectories']} trajectories", flush=True)
+            print(f"{self.selector}/{info['run_name']}: {info['trajectories']} trajectories", flush=True)
             print(shlex.join(info['command']), flush=True)
         if self.args.validate_only:
             return 0

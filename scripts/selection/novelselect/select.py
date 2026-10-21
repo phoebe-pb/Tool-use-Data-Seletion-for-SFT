@@ -1,4 +1,4 @@
-"""Select domain-stratified NovelSelect prefixes and export original SFT rows."""
+"""Select domain-stratified NovelSelect prefixes and write trajectory IDs."""
 
 import argparse
 from collections import Counter
@@ -6,7 +6,7 @@ from functools import partial
 import json
 from pathlib import Path
 
-from scripts.selection.common import digest, load_candidates, load_sft_rows, selection_rows, write_selection
+from scripts.selection.common import digest, load_candidates, validate_selected_ids, write_selected_ids
 from scripts.selection.novelselect.embed import (
     CACHE, DOMAINS, INPUT, ROOT, verify_records, write_json,
 )
@@ -17,7 +17,7 @@ def load_embeddings(cache, input_path):
     import numpy as np
 
     manifest = json.loads((cache / "manifest.json").read_text())
-    if manifest.get("version") != 1 or manifest.get("stage") != "embedded":
+    if manifest.get("version") != 2 or manifest.get("stage") != "embedded":
         raise ValueError("Embedding cache is incomplete; run scripts.selection.novelselect.embed first")
     verify_records(manifest["sources"])
     if digest(input_path) != manifest["sources"][0]["sha256"]:
@@ -58,8 +58,6 @@ def select_prefixes(candidates, matrices, selector, seed, budgets, gpu_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=INPUT)
-    parser.add_argument("--raw", type=Path, default=ROOT / "data/processed/areal/areal_sft.jsonl")
-    parser.add_argument("--raw-url", help="Stream the processed SFT LFS object if it is not hydrated")
     parser.add_argument("--cache-dir", type=Path, default=CACHE)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "data/selected/areal/novelselect")
     parser.add_argument("--seeds", type=int, nargs="+", default=[0])
@@ -72,23 +70,21 @@ def main():
         parser.error("gpu-id must be nonnegative; seeds and budgets must be unique")
     cache = args.cache_dir.resolve()
     candidates, matrices = load_embeddings(cache, args.input)
-    rows_by_id = load_sft_rows(args.raw, candidates, args.raw_url)
     selector = partial(run_novelselect, density_device=args.density_device)
-    print("Budget | Seed | Airline | Retail | Trajectories | SFT rows", flush=True)
+    print("Budget | Seed | Airline | Retail | Trajectories", flush=True)
     for seed in args.seeds:
         selected, rankings = select_prefixes(candidates, matrices, selector, seed, args.budgets, args.gpu_id)
         for percent in args.budgets:
             ids = selected[percent]
-            selection_rows(rows_by_id, ids)
+            validate_selected_ids(ids, candidates)
         for domain, ids in rankings.items():
             write_json(cache / domain.lower() / f"ordered_selected_ids_seed{seed}.json", ids)
         for percent in args.budgets:
             ids = selected[percent]
             base = args.output_dir / f"airline_retail_{percent}pct_seed{seed}"
-            count = write_selection(rows_by_id, ids, base.with_name(base.name + "_ids.txt"),
-                                    base.with_name(base.name + "_sft.jsonl"))
+            write_selected_ids(ids, candidates, base.with_name(base.name + "_ids.txt"))
             domains = Counter(sid.split("_dialog_", 1)[0] for sid in ids)
-            print(f"{percent}% | {seed} | {domains['airline']} | {domains['retail']} | {len(ids)} | {count}", flush=True)
+            print(f"{percent}% | {seed} | {domains['airline']} | {domains['retail']} | {len(ids)}", flush=True)
 
 
 if __name__ == "__main__":
