@@ -76,26 +76,24 @@ git lfs install
 git lfs pull --include="checkpoints/**/*.safetensors" --exclude=""
 ```
 
-Run from the repository root with the Tau2/vLLM environments, cached Qwen3 base model, and OpenAI API key configured. Change only `SELECTOR`, `ADAPTER`, and `DOMAINS` below to choose what to evaluate. Domains run sequentially; logs follow the selected checkpoint.
+Run from the repository root with the Tau2/vLLM environments, cached Qwen3 base model, and OpenAI API key configured. Change only `selector`.
 
 ```bash
 SELECTOR=random
-ADAPTER=10pct_seed0
-DOMAINS=(airline retail)
-
-LOG_FILE="logs/${SELECTOR}/eval_${ADAPTER}.log"
+LOG_FILE="logs/${SELECTOR}/eval_5pct_10pct_seed0.log"
 mkdir -p "logs/${SELECTOR}"
 
 nohup bash -c '
   set -e
   selector="$1"
-  adapter="$2"
-  shift 2
-  for domain in "$@"; do
-    .venv-tau2/bin/python -IB scripts/eval/tau2_runner.py \
-      --selector "$selector" --adapter "$adapter" --domain "$domain"
+  for adapter in 5pct_seed0 10pct_seed0; do
+    for domain in airline retail; do
+      echo "=== ${selector}/${adapter}/${domain} ==="
+      .venv-tau2/bin/python -IB scripts/eval/tau2_runner.py \
+        --selector "$selector" --adapter "$adapter" --domain "$domain"
+    done
   done
-' _ "$SELECTOR" "$ADAPTER" "${DOMAINS[@]}" > "$LOG_FILE" 2>&1 < /dev/null &
+' _ "$SELECTOR" > "$LOG_FILE" 2>&1 < /dev/null &
 
 tail -f "$LOG_FILE"
 ```
