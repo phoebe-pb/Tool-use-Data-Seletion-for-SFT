@@ -1,0 +1,13 @@
+╭────────────────────────── Simulation Configuration ──────────────────────────╮
+│ Domain: airline  Task Set: Default  Tasks: All                               │
+│ Trials: 1  Max Steps: 200  Max Errors: 10                                    │
+│                                                                              │
+│ Agent: llm_agent → openai/10pct_seed0                                        │
+│ User:  user_simulator → openai/gpt-4.1-2025-04-14                            │
+│                                                                              │
+│ Save: /workspace/pb/results/random/10pct_seed0/airline  Concurrency: 3       │
+│ Verbose: True                                                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+0/50 (trial 1/1). Running task 0, trial 1
+1/50 (trial 1/1). Running task 1, trial 1
+2/50 (trial 1/1). Running task 2, trial 1
