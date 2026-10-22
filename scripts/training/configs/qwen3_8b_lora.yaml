@@ -28,5 +28,12 @@ runtime:
   truncation: false
   packing: false
   auto_find_batch_size: false
+  use_liger_kernel: true
+  liger_kernel_config:
+    fused_linear_cross_entropy: true
+    cross_entropy: false
+    rope: false
+    rms_norm: false
+    swiglu: false
   logging_steps: 1
   save_steps: 50

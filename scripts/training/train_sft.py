@@ -199,6 +199,10 @@ def main():
         output_dir=str(output), **recipe, **{warmup_key: ratio},
         gradient_checkpointing=cfg["runtime"]["gradient_checkpointing"],
         auto_find_batch_size=cfg["runtime"]["auto_find_batch_size"],
+
+        use_liger_kernel=cfg["runtime"].get("use_liger_kernel", False),
+        liger_kernel_config=cfg["runtime"].get("liger_kernel_config"),
+
         logging_strategy="steps", logging_steps=cfg["runtime"]["logging_steps"],
         logging_nan_inf_filter=False, save_steps=cfg["runtime"]["save_steps"],
         remove_unused_columns=False, report_to="none", disable_tqdm=True,

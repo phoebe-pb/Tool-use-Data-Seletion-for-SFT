@@ -4,4 +4,5 @@ peft==0.21.2
 accelerate==1.15.0
 safetensors==0.8.0
 PyYAML==6.0.3
+liger-kernel==0.8.5
 flash-attn==2.8.3.post2
