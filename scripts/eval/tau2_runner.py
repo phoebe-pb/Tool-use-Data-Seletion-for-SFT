@@ -199,7 +199,7 @@ def install(destination, llm_utils, progress, batch, domain, checkpoint):
                 'max_tokens', 'max_completion_tokens',
             ) if key in kwargs}
             request['extra_body'] = {key: value for key, value in kwargs['extra_body'].items()
-                                     if key in ('top_k', 'min_p', 'thinking_token_budget',
+                                     if key in ('top_k', 'min_p',
                                                 'chat_template_kwargs', 'return_token_ids')}
             call['request_path'] = artifact(call['directory'] / 'request.json', {
                 'task_id': current['task_id'], 'attempt_id': current['attempt_id'],
@@ -236,7 +236,6 @@ def install(destination, llm_utils, progress, batch, domain, checkpoint):
             details.update(
                 call_id=call['id'], request_path=call['request_path'],
                 raw_response_path=call.get('raw_response_path'),
-                thinking_token_budget=kwargs['extra_body'].get('thinking_token_budget'),
             )
             current['last_response'] = details
             record({'event': 'qwen_response', 'task_id': current['task_id'],
@@ -420,7 +419,7 @@ def load_config(path):
         'tau2_commit', 'tau2_tag', 'tau2_checkout', 'task_split', 'domains',
         'agent_base_model', 'agent_base_revision', 'agent_implementation',
         'agent_temperature', 'agent_top_p', 'agent_top_k', 'agent_min_p',
-        'agent_enable_thinking', 'agent_thinking_token_budget',
+        'agent_enable_thinking',
         'user_model', 'user_implementation', 'user_api_base', 'user_temperature',
         'tau2_seed', 'num_trials', 'evaluation', 'serving',
     }
@@ -436,7 +435,9 @@ def load_config(path):
         settings = config[section]
         if not isinstance(settings, dict) or keys - settings.keys():
             raise ValueError(f'{section} must define {sorted(keys)}')
-    for key in ('tau2_seed', 'num_trials', 'agent_thinking_token_budget'):
+    if type(config['agent_enable_thinking']) is not bool:
+        raise ValueError('agent_enable_thinking must be a boolean')
+    for key in ('tau2_seed', 'num_trials'):
         value = config[key]
         minimum = 0 if key != 'num_trials' else 1
         if type(value) is not int or value < minimum:
@@ -475,7 +476,6 @@ def llm_arguments(config):
         'temperature': config['agent_temperature'], 'top_p': config['agent_top_p'],
         'extra_body': {
             'top_k': config['agent_top_k'], 'min_p': config['agent_min_p'],
-            'thinking_token_budget': config['agent_thinking_token_budget'],
             'chat_template_kwargs': {'enable_thinking': config['agent_enable_thinking']},
         },
     }
