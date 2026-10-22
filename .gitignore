@@ -9,5 +9,10 @@ __pycache__/
 # Local training and experiment outputs.
 /outputs/
 /logs/
-/results/
 /ss/
+
+# Evaluation runtime coordination files.
+/results/official.pid
+/results/official.lock
+/results/**/diagnostics/
+/results/**/artifacts/

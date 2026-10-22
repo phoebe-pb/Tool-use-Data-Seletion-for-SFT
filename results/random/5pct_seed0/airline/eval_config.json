@@ -1,0 +1,46 @@
+{
+  "tau2_commit": "fc0055dc4e0a316c3f83133267fbd6faaa770992",
+  "tau2_tag": "v1.0.1",
+  "tau2_checkout": "third_party/tau2-bench-v1.0.1",
+  "task_split": "base",
+  "domains": [
+    "airline",
+    "retail"
+  ],
+  "agent_base_model": "Qwen/Qwen3-8B",
+  "agent_base_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "agent_implementation": "llm_agent",
+  "agent_temperature": 0.7,
+  "agent_top_p": 0.8,
+  "agent_top_k": 20,
+  "agent_min_p": 0,
+  "agent_enable_thinking": false,
+  "user_model": "gpt-4.1-2025-04-14",
+  "user_implementation": "user_simulator",
+  "user_api_base": "https://api.openai.com/v1",
+  "user_temperature": 0.0,
+  "tau2_seed": 300,
+  "num_trials": 1,
+  "evaluation": {
+    "max_concurrency": 3,
+    "max_retries": 3,
+    "max_steps": 200,
+    "max_errors": 10
+  },
+  "serving": {
+    "host": "127.0.0.1",
+    "port": 8000,
+    "dtype": "bfloat16",
+    "reasoning_parser": "qwen3",
+    "tool_call_parser": "hermes",
+    "enable_auto_tool_choice": true,
+    "max_lora_rank": 64,
+    "lora_dtype": "bfloat16",
+    "max_model_len": 40960,
+    "max_num_seqs": 3,
+    "enable_chunked_prefill": true,
+    "max_num_batched_tokens": 1024,
+    "enforce_eager": true,
+    "gpu_memory_utilization": 0.92
+  }
+}
