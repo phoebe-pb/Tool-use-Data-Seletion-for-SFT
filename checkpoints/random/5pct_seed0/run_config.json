@@ -1,0 +1,83 @@
+{
+  "config": "/workspace/pb/scripts/training/configs/qwen3_8b_lora.yaml",
+  "data": "/workspace/pb/data/processed/areal/areal_traj.jsonl",
+  "environment": "/workspace/pb/.venv-sft",
+  "python": "3.12.15 (main, Oct 13 2026, 16:52:04) [GCC 15.3.0]",
+  "torch": "2.8.0+cu128",
+  "cuda_runtime": "12.8",
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "gpu_count": 1,
+  "world_size": 1,
+  "seed": 0,
+  "trajectories": 96,
+  "supervised_tokens_total": 189070,
+  "micro_batches_per_epoch": 96,
+  "optimizer_steps_per_epoch": 48,
+  "total_optimizer_steps": 144,
+  "warmup_optimizer_steps": 8,
+  "effective_batch_size": 2,
+  "lora_matches": {
+    "q_proj": 36,
+    "k_proj": 36,
+    "v_proj": 36,
+    "o_proj": 36,
+    "gate_proj": 36,
+    "up_proj": 36,
+    "down_proj": 36
+  },
+  "source_sha256_before": "daee525ea97c36173e21c055a0a6b4bc5b43b1e39852c0adf8457f4c42eaf40e",
+  "renderer_sha256_before": "5b6e6deb5749740ad794dfc37f90a4223fff0ed85d1168f2fdddcf77305bd345",
+  "ids": "/workspace/pb/data/selected/areal/random/airline_retail_5pct_seed0_ids.txt",
+  "ids_sha256_before": "acea24f25da6ee82811757cbefd307356c8338cfdbedd6f61af7167ee59e7958",
+  "config_sha256_before": "de280baae674401a612686e27c5bb90a0e4826565eb9d22d757aea5581b13fa4",
+  "frozen_config": {
+    "model": {
+      "name": "Qwen/Qwen3-8B",
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "attn_implementation": "flash_attention_2",
+      "representation": "native_qwen3_observable_trajectory",
+      "loss_masking": "assistant_only",
+      "inject_tau2_tool_schemas": true,
+      "max_sequence_tokens": 32768
+    },
+    "lora": {
+      "r": 64,
+      "lora_alpha": 128,
+      "lora_dropout": 0.1,
+      "bias": "none",
+      "task_type": "CAUSAL_LM",
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ]
+    },
+    "training": {
+      "optim": "adamw_torch",
+      "per_device_train_batch_size": 1,
+      "gradient_accumulation_steps": 2,
+      "num_train_epochs": 3,
+      "learning_rate": 1e-05,
+      "warmup_ratio": 0.05,
+      "lr_scheduler_type": "cosine",
+      "bf16": true,
+      "save_total_limit": 1
+    },
+    "runtime": {
+      "gradient_checkpointing": true,
+      "truncation": false,
+      "packing": false,
+      "auto_find_batch_size": false,
+      "logging_steps": 1,
+      "save_steps": 50
+    }
+  },
+  "max_steps": -1,
+  "timing_callback_stop_after": null,
+  "adapter_publish_dir": null,
+  "push_adapters": false
+}
