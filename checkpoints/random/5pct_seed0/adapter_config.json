@@ -32,12 +32,12 @@
   "rank_pattern": {},
   "revision": null,
   "target_modules": [
-    "up_proj",
     "down_proj",
     "o_proj",
+    "gate_proj",
     "v_proj",
     "k_proj",
-    "gate_proj",
+    "up_proj",
     "q_proj"
   ],
   "target_parameters": null,

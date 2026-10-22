@@ -42,24 +42,24 @@
   "model_cache_bytes": 16381516776,
   "status": "completed",
   "exit_code": 0,
-  "start_timestamp": "2026-10-22T06:59:28.271064+00:00",
-  "end_timestamp": "2026-10-22T07:26:39.367792+00:00",
-  "elapsed_seconds": 1631.0967455100035,
+  "start_timestamp": "2026-10-22T10:50:26.710696+00:00",
+  "end_timestamp": "2026-10-22T11:17:21.779198+00:00",
+  "elapsed_seconds": 1615.0685199180152,
   "timestamps_timezone": "UTC",
   "input_sha256": {
     ".gitattributes": "eeb2ab393bd9e146e675cda36f6b92424915b20e44345cde799e739bab386bf4",
     "data/processed/areal/areal_traj.jsonl": "daee525ea97c36173e21c055a0a6b4bc5b43b1e39852c0adf8457f4c42eaf40e",
     "data/selected/areal/random/airline_retail_5pct_seed0_ids.txt": "acea24f25da6ee82811757cbefd307356c8338cfdbedd6f61af7167ee59e7958",
-    "requirements-train.txt": "57466c25c97b50b339d24c39918d55409779aa1d040b6cbfa7454d7f7f63f012",
+    "requirements-train.txt": "99104d7197c7754f3751d3d0083abcbbea968a1b43bd9ff4e7646cb73e2f8a89",
     "scripts/selection/common.py": "e010dc2eaa781bc25979352666470548095080121a0865e4f1a1c2942606fa96",
     "scripts/selection/random/select.py": "ce010cbfea0e1203a8bfa32903babc17ef8b402e823246c34b89ace3bf11d816",
-    "scripts/training/configs/qwen3_8b_lora.yaml": "de280baae674401a612686e27c5bb90a0e4826565eb9d22d757aea5581b13fa4",
+    "scripts/training/configs/qwen3_8b_lora.yaml": "3b84f5bbd9f8591f016b8e056fb4f73f0dc7bc63e2c9c9c76931790b99b8d99e",
     "scripts/training/preprocessing/__init__.py": "f5b871bc2fe2a1bbd1a3bbf7f3d9f95bbaaab814be2919565f98f7792b0ed17c",
     "scripts/training/preprocessing/qwen3_trajectory.py": "5b6e6deb5749740ad794dfc37f90a4223fff0ed85d1168f2fdddcf77305bd345",
     "scripts/training/preprocessing/tau2_tools.py": "af09726aa4317d761f7b4b633f402412b04c00a722b956a34993f69261e4a5e5",
     "scripts/training/run_sft.py": "1853f842c57c04f5a8824594b8fcfe532b3aa000d1095d7913de46146999d0e4",
-    "scripts/training/train_sft.py": "c0878faec11b9aacf5b278b612f8bf3902c68161545563c89e579e33305fab99"
+    "scripts/training/train_sft.py": "a6704dd99d5c848ae4c0afb341f37b0b1496d4e2e927c1ba2bbcdeb54847f3f5"
   },
-  "config_sha256": "de280baae674401a612686e27c5bb90a0e4826565eb9d22d757aea5581b13fa4",
+  "config_sha256": "3b84f5bbd9f8591f016b8e056fb4f73f0dc7bc63e2c9c9c76931790b99b8d99e",
   "checkpoint_retention": "Retained locally; delete completed checkpoints only after verified Git push"
 }
