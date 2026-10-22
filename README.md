@@ -25,21 +25,23 @@ Create the SFT environment and install dependencies:
 ```bash
 python3 -m venv .venv-sft
 source .venv-sft/bin/activate
-
 python -m pip install -U pip
 
-# Official PyTorch 2.8 / CUDA 12.8 wheel
+# Install the official PyTorch 2.8.0 CUDA 12.8 wheel
 python -m pip install \
   torch==2.8.0 \
   --index-url https://download.pytorch.org/whl/cu128
 
-# Project training dependencies
+# Install the matching official FlashAttention 2.8.3.post2 wheel from the Dao-AILab release:
+ABI=$(python -c 'import torch; print("TRUE" if torch.compiled_with_cxx11_abi() else "FALSE")')
+
+python -m pip install \
+  "https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3.post2/flash_attn-2.8.3.post2%2Bcu12torch2.8cxx11abi${ABI}-cp312-cp312-linux_x86_64.whl"
+
+# Install training dependencies
 python -m pip install --no-build-isolation -r requirements-train.txt
-```
-Download the pinned Qwen3-8B model:
 
-```bash
-
+# Download the pinned Qwen3-8B model
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen3-8B", revision="b968826d9c46dd6066d109eabc6255188de91218", cache_dir=".cache/huggingface/hub", allow_patterns=["*.json", "*.safetensors", "*.jinja", "tokenizer*"])'
 ```
 
