@@ -69,6 +69,14 @@ nohup .venv-sft/bin/python scripts/training/run_sft.py \
 
 Evaluation uses separate Tau2 and vLLM environments. Set up Tau2 using the repository and Tau2 setup instructions above. For vLLM, the pinned Linux x86_64 / Python 3.12 stack requires a CUDA 13.0-compatible NVIDIA driver.
 
+Create the vLLM environment and install the pinned serving dependencies from the repository root:
+
+```bash
+uv venv --python 3.12 .venv-vllm &&
+uv pip sync --python .venv-vllm/bin/python --torch-backend cu130 \
+  scripts/eval/configs/vllm-cu130.txt
+```
+
 Before evaluation, run from the repository root to download checkpoint weights for all selectors and adapters:
 
 ```bash
