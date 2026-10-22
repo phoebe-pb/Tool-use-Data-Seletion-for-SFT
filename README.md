@@ -18,18 +18,22 @@ UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
 
 ### SFT environment and model
 
-Use a Linux x86_64 GPU environment with Python 3.12, CUDA-enabled PyTorch, and a BF16-capable NVIDIA GPU. If FlashAttention 2 is built from source, the CUDA toolkit used by nvcc must be compatible with the installed PyTorch CUDA build.
+The tested SFT environment uses Linux x86_64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post2, and a BF16-capable NVIDIA GPU. 
 
 Create the SFT environment and install dependencies:
 
 ```bash
-python3 -m venv --system-site-packages .venv-sft
+python3 -m venv .venv-sft
 source .venv-sft/bin/activate
 
-python -m pip install packaging ninja
+python -m pip install -U pip
 
-# A100 / sm80
-FLASH_ATTN_CUDA_ARCHS=80 MAX_JOBS=4 NVCC_THREADS=2 \
+# Official PyTorch 2.8 / CUDA 12.8 wheel
+python -m pip install \
+  torch==2.8.0 \
+  --index-url https://download.pytorch.org/whl/cu128
+
+# Project training dependencies
 python -m pip install --no-build-isolation -r requirements-train.txt
 ```
 Download the pinned Qwen3-8B model:
@@ -125,7 +129,14 @@ python3 -m scripts.selection.random.select --ratio 0.10 --seed 0 \
   --output data/selected/areal/random/airline_retail_10pct_seed0_ids.txt
 ```
 
-For NovelSelect selection, use the SFT environment prepared above:
+For NovelSelect selection, install the optional selection dependencies and initialize the NovelSum submodule:
+
+```bash
+.venv-sft/bin/python -m pip install -r requirements-selection.txt
+
+git submodule update --init --depth 1 third_party/NovelSum
+```
+Then regenerate the NovelSelect embeddings and selected trajectory IDs:
 
 ```bash
 git submodule update --init --depth 1 third_party/NovelSum &&

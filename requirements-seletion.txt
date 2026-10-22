@@ -1,0 +1,4 @@
+# NovelSelect selection (versions from upstream NovelSum).
+faiss-gpu-cu12==1.9.0
+numpy==1.26.4
+tqdm==4.67.1

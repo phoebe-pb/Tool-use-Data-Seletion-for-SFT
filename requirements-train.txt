@@ -4,9 +4,4 @@ peft==0.21.2
 accelerate==1.15.0
 safetensors==0.8.0
 PyYAML==6.0.3
-flash-attn @ git+https://github.com/Dao-AILab/flash-attention.git@e7a6402a9ff099de5eb628ce207a88a3f0aa5378
-
-# NovelSelect selection (versions from upstream NovelSum).
-faiss-gpu-cu12==1.9.0
-numpy==1.26.4
-tqdm==4.67.1
+flash-attn==2.8.3.post2
