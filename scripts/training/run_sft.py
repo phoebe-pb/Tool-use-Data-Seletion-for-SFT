@@ -7,6 +7,7 @@ Use --push-artifacts to also commit/push verified adapters via Git LFS.
 
 import argparse
 from collections import Counter
+import csv
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -100,6 +101,7 @@ class Runner:
         self.python = python or sys.executable
         self.selector = args.selector
         self.logs = self.root / 'logs' / self.selector
+        self.timing_path = self.root / 'checkpoints' / self.selector / 'timing.csv'
         self.config = self.resolve(args.config)
         self.data_dir = self.resolve(args.data_dir) if args.data_dir else self.root / 'data/selected/areal' / self.selector
         self.data = self.resolve(args.data)
@@ -302,11 +304,12 @@ class Runner:
         return statuses
 
     def timing(self, info, start, end, elapsed, rc):
-        path = self.logs / 'timing.tsv'
-        if not path.exists():
-            path.write_text('run_name\tstart_time\tend_time\telapsed_seconds\texit_code\n')
-        with path.open('a') as stream:
-            stream.write(f"{info['run_name']}\t{start}\t{end}\t{elapsed:.3f}\t{rc}\n")
+        self.timing_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.timing_path.open('a', newline='') as stream:
+            writer = csv.writer(stream)
+            if stream.tell() == 0:
+                writer.writerow(['run_name', 'start_time', 'end_time', 'elapsed_seconds', 'exit_code'])
+            writer.writerow([info['run_name'], start, end, f'{elapsed:.3f}', rc])
 
     def collect(self, info, inputs, runtime, start, end, elapsed):
         output, artifact = self.root / info['output_dir'], self.root / info['artifact_dir']
@@ -344,7 +347,7 @@ class Runner:
         require(self.git('remote', 'get-url', '--push', 'origin') == state['remote'], 'Git push remote changed during training')
         require(not self.git('diff', '--cached', '--name-only'), 'Git index has unrelated staged changes')
         artifact = info['artifact_dir']
-        timing = self.label(self.logs / 'timing.tsv')
+        timing = self.label(self.timing_path)
         self.git('add', '-f', '--', artifact, timing)
         staged = self.git('diff', '--cached', '--name-only').splitlines()
         require(all(path.startswith(artifact + '/') or path == timing for path in staged), 'Unexpected staged files')

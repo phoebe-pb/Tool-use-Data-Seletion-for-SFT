@@ -1,0 +1,10 @@
+# Direct dependencies for Linux x86_64 / Python 3.12 / CUDA 12.8 serving.
+# vLLM 0.11.0's official default wheel is built with CUDA 12.8.1.
+# https://github.com/vllm-project/vllm/blob/v0.11.0/docker/Dockerfile
+# Keep PyTorch, torchaudio, torchvision and the vLLM wheel matched.
+vllm==0.11.0
+torch==2.8.0+cu128
+torchaudio==2.8.0+cu128
+torchvision==0.23.0+cu128
+transformers==4.57.6
+openai==1.109.1
