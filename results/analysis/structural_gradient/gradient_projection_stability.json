@@ -1,0 +1,12 @@
+[
+  {
+    "domain": "Airline",
+    "pair_count": 431985,
+    "seed0_vs_seed1_spearman": 0.9973826265527609
+  },
+  {
+    "domain": "Retail",
+    "pair_count": 499500,
+    "seed0_vs_seed1_spearman": 0.9955631259330473
+  }
+]

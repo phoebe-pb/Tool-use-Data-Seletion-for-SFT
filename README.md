@@ -18,7 +18,7 @@ UV_PROJECT_ENVIRONMENT="$PWD/.venv-tau2" uv sync \
 
 ### SFT environment and model
 
-The tested SFT environment uses Linux x86_64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post2, and a BF16-capable NVIDIA GPU. 
+The tested SFT environment uses Linux x86_64, Python 3.12, PyTorch 2.8.0 with CUDA 12.8, FlashAttention 2.8.3.post2, and a BF16-capable NVIDIA GPU.
 
 Create the SFT environment and install dependencies:
 
@@ -63,6 +63,20 @@ mkdir -p logs/novelselect
 nohup .venv-sft/bin/python scripts/training/run_sft.py \
   --selector novelselect --budgets 5 10 --seeds 0 \
   > logs/novelselect/run_sft.log 2>&1 < /dev/null &
+```
+
+For Ours training (seed 0 is the training seed):
+
+```bash
+mkdir -p logs/ours .cache/ours/sft_ids
+for budget in 5 10; do
+  cp "data/selected/areal/ours/wl2/airline_retail_${budget}pct_ids.txt" \
+    ".cache/ours/sft_ids/airline_retail_${budget}pct_seed0_ids.txt"
+done
+
+nohup .venv-sft/bin/python scripts/training/run_sft.py \
+  --selector ours --data-dir .cache/ours/sft_ids --budgets 5 10 --seeds 0 \
+  > logs/ours/run_sft.log 2>&1 < /dev/null &
 ```
 
 ## Tau2 evaluation
@@ -110,9 +124,13 @@ tail -f "$LOG_FILE"
 
 ## Ours validation experiments
 
-- **Structural–Gradient correlation**: compare frozen WL similarity with projected LoRA-gradient similarity.
-- **Structural Coverage@K**: compare structural coverage of Random, NovelSelect, and Ours at 5%/10%.
-- **Gradient-space coverage**: compare held-out supervision coverage using the shared untrained reference state.
+Ours uses the [current weighted-coverage V1 selection](scripts/selection/ours/README.md#v1-weighted-diminishing-wl-coverage-selector).
+Structural–gradient correlation retains the frozen raw WL cosine representation
+and uses the complete candidate pool independently of selection.
+
+- **Main Exp1**: H=2 structural–gradient Spearman.
+- **Exp1 figure**: H=2 similarity bins versus mean projected-gradient cosine.
+- **Appendix**: H=1/H=3 robustness and projection stability.
 
 ```bash
 mkdir -p logs/ours
@@ -165,3 +183,12 @@ git submodule update --init --depth 1 third_party/NovelSum &&
 .venv-sft/bin/python -m scripts.selection.novelselect.embed
 .venv-sft/bin/python -m scripts.selection.novelselect.select --budgets 5 10 --seeds 0
 ```
+
+For current Ours V1 selection, reuse the frozen H=2 WL cache:
+
+```bash
+python3 -m scripts.selection.ours.select_weighted_coverage
+```
+
+This exports binary weighted diminishing coverage prefixes (Airline 46/93,
+Retail 50/100) to `data/selected/areal/ours/wl2/`.

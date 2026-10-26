@@ -1,0 +1,276 @@
+{
+  "appendix": {
+    "depth_robustness": [
+      {
+        "H1": 0.16428181037126344,
+        "H3": 0.15916998564558987,
+        "domain": "Airline"
+      },
+      {
+        "H1": 0.16459741874834077,
+        "H3": 0.1706841848592201,
+        "domain": "Retail"
+      }
+    ],
+    "projection_stability": [
+      {
+        "domain": "Airline",
+        "pair_count": 431985,
+        "seed0_vs_seed1_spearman": 0.9973826265527609
+      },
+      {
+        "domain": "Retail",
+        "pair_count": 499500,
+        "seed0_vs_seed1_spearman": 0.9955631259330473
+      }
+    ]
+  },
+  "bins": [
+    {
+      "bin": 1,
+      "domain": "Airline",
+      "mean_gradient": 0.6771752961653917,
+      "mean_structural": 0.09075597016245515,
+      "median_gradient": 0.684528481740184,
+      "pair_count": 43214,
+      "structural_max": 0.19737218378352506,
+      "structural_min": 0.0
+    },
+    {
+      "bin": 2,
+      "domain": "Airline",
+      "mean_gradient": 0.6904212590440373,
+      "mean_structural": 0.28616688907560284,
+      "median_gradient": 0.7016203860184996,
+      "pair_count": 43186,
+      "structural_max": 0.3517640064291957,
+      "structural_min": 0.19738550848793068
+    },
+    {
+      "bin": 3,
+      "domain": "Airline",
+      "mean_gradient": 0.7071837277142449,
+      "mean_structural": 0.38775416824874226,
+      "median_gradient": 0.7173278372668828,
+      "pair_count": 43222,
+      "structural_max": 0.41784715648273485,
+      "structural_min": 0.3518311615539607
+    },
+    {
+      "bin": 4,
+      "domain": "Airline",
+      "mean_gradient": 0.7183022023710336,
+      "mean_structural": 0.44130721383599963,
+      "median_gradient": 0.7289479319256127,
+      "pair_count": 43178,
+      "structural_max": 0.4620308277252731,
+      "structural_min": 0.4178554470186725
+    },
+    {
+      "bin": 5,
+      "domain": "Airline",
+      "mean_gradient": 0.718339978543586,
+      "mean_structural": 0.47952782204436223,
+      "median_gradient": 0.7295896946243285,
+      "pair_count": 43194,
+      "structural_max": 0.4960793790514805,
+      "structural_min": 0.462046996500198
+    },
+    {
+      "bin": 6,
+      "domain": "Airline",
+      "mean_gradient": 0.720595046922887,
+      "mean_structural": 0.5118962394166698,
+      "median_gradient": 0.7322594472381383,
+      "pair_count": 43206,
+      "structural_max": 0.5276561879022921,
+      "structural_min": 0.4960853888318802
+    },
+    {
+      "bin": 7,
+      "domain": "Airline",
+      "mean_gradient": 0.7206593197385261,
+      "mean_structural": 0.5437231348318332,
+      "median_gradient": 0.7312798441162193,
+      "pair_count": 43642,
+      "structural_max": 0.5597928684393502,
+      "structural_min": 0.5276643518944375
+    },
+    {
+      "bin": 8,
+      "domain": "Airline",
+      "mean_gradient": 0.7179420815496729,
+      "mean_structural": 0.5776005723412703,
+      "median_gradient": 0.7280633444575279,
+      "pair_count": 42809,
+      "structural_max": 0.5960395606792697,
+      "structural_min": 0.5597930308134381
+    },
+    {
+      "bin": 9,
+      "domain": "Airline",
+      "mean_gradient": 0.7146198104090199,
+      "mean_structural": 0.6195822166422905,
+      "median_gradient": 0.7240679954200502,
+      "pair_count": 43188,
+      "structural_max": 0.6479515952918626,
+      "structural_min": 0.5960508259021066
+    },
+    {
+      "bin": 10,
+      "domain": "Airline",
+      "mean_gradient": 0.7152576988468257,
+      "mean_structural": 0.7170547836418917,
+      "median_gradient": 0.7242968562471818,
+      "pair_count": 43146,
+      "structural_max": 1.0,
+      "structural_min": 0.6479633163460286
+    },
+    {
+      "bin": 1,
+      "domain": "Retail",
+      "mean_gradient": 0.7020433537433598,
+      "mean_structural": 0.2898426913709772,
+      "median_gradient": 0.7102563896705334,
+      "pair_count": 50347,
+      "structural_max": 0.3401680257083045,
+      "structural_min": 0.09938079899999065
+    },
+    {
+      "bin": 2,
+      "domain": "Retail",
+      "mean_gradient": 0.7158709127848658,
+      "mean_structural": 0.36046068744928733,
+      "median_gradient": 0.7247946827383603,
+      "pair_count": 50963,
+      "structural_max": 0.37796447300922725,
+      "structural_min": 0.34020690871988585
+    },
+    {
+      "bin": 3,
+      "domain": "Retail",
+      "mean_gradient": 0.721660850256252,
+      "mean_structural": 0.3915485094838622,
+      "median_gradient": 0.7314703259384833,
+      "pair_count": 48551,
+      "structural_max": 0.4040610178208843,
+      "structural_min": 0.3783783783783784
+    },
+    {
+      "bin": 4,
+      "domain": "Retail",
+      "mean_gradient": 0.7244483257938849,
+      "mean_structural": 0.41451383248930485,
+      "median_gradient": 0.7338602050335479,
+      "pair_count": 50278,
+      "structural_max": 0.42433421239575275,
+      "structural_min": 0.4040752852602991
+    },
+    {
+      "bin": 5,
+      "domain": "Retail",
+      "mean_gradient": 0.7283308535999073,
+      "mean_structural": 0.4355806214291954,
+      "median_gradient": 0.7379286760451227,
+      "pair_count": 53158,
+      "structural_max": 0.4444444444444444,
+      "structural_min": 0.4244464872618328
+    },
+    {
+      "bin": 6,
+      "domain": "Retail",
+      "mean_gradient": 0.7305082526350938,
+      "mean_structural": 0.4540149045667628,
+      "median_gradient": 0.7395660361142926,
+      "pair_count": 48153,
+      "structural_max": 0.46291004988627577,
+      "structural_min": 0.44447831849231534
+    },
+    {
+      "bin": 7,
+      "domain": "Retail",
+      "mean_gradient": 0.7302742298727858,
+      "mean_structural": 0.4731566639413503,
+      "median_gradient": 0.7390448149540021,
+      "pair_count": 49173,
+      "structural_max": 0.48148148148148145,
+      "structural_min": 0.4631392019471827
+    },
+    {
+      "bin": 8,
+      "domain": "Retail",
+      "mean_gradient": 0.7314636087606593,
+      "mean_structural": 0.4943606386734494,
+      "median_gradient": 0.741888298131904,
+      "pair_count": 49457,
+      "structural_max": 0.5103103630798288,
+      "structural_min": 0.48154341234307685
+    },
+    {
+      "bin": 9,
+      "domain": "Retail",
+      "mean_gradient": 0.7297004285865776,
+      "mean_structural": 0.5227986016231849,
+      "median_gradient": 0.7396472058825024,
+      "pair_count": 49476,
+      "structural_max": 0.545544725589981,
+      "structural_min": 0.5103545438827408
+    },
+    {
+      "bin": 10,
+      "domain": "Retail",
+      "mean_gradient": 0.7328603909691067,
+      "mean_structural": 0.6122180477437645,
+      "median_gradient": 0.7434000810324866,
+      "pair_count": 49944,
+      "structural_max": 1.0,
+      "structural_min": 0.5458690071555382
+    }
+  ],
+  "candidate_counts": {
+    "Airline": 930,
+    "Retail": 1000
+  },
+  "correlation": [
+    {
+      "H2_main": 0.16123542776436706,
+      "domain": "Airline",
+      "pair_count": 431985
+    },
+    {
+      "H2_main": 0.16915925424334202,
+      "domain": "Retail",
+      "pair_count": 499500
+    }
+  ],
+  "figures": [
+    "struct_grad_bins_airline.png",
+    "struct_grad_bins_airline.svg",
+    "struct_grad_bins_retail.png",
+    "struct_grad_bins_retail.svg"
+  ],
+  "findings": [
+    "Airline: structural–gradient association at H=2 is positive (Spearman=0.16123542776436706).",
+    "Retail: structural–gradient association at H=2 is positive (Spearman=0.16915925424334202).",
+    "The association is diagnostic and does not establish downstream gains or causal equivalence. WL depth and projection settings were not chosen using these results."
+  ],
+  "gradient_cosine_statistics": {
+    "Airline": {
+      "maximum_pair_cosine": 0.8791792031455465,
+      "minimum_pair_cosine": 0.0006903214614336927,
+      "negative_pairs": 0,
+      "zero_gradient_sketches": 0
+    },
+    "Retail": {
+      "maximum_pair_cosine": 0.8713794694021135,
+      "minimum_pair_cosine": -0.27900336480682847,
+      "negative_pairs": 4,
+      "zero_gradient_sketches": 0
+    }
+  },
+  "gradient_representation": "Cosine similarity of deterministic projected LoRA gradients, not exact full-gradient cosine.",
+  "main_depth": 2,
+  "main_experiment": "Exp1",
+  "reference_lora_sha256": "ae20b2180331505df92c968dbfec77e93c39036f7be7483aa02be9a4af20229c",
+  "stage": "complete"
+}

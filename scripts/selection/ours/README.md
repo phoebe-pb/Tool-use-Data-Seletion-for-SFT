@@ -356,102 +356,92 @@ High initial gain/length correlation concerns the empty set and does not
 establish how later greedy steps behave after coverage accumulates. The
 analysis does not automatically choose or freeze a WL depth.
 
-## V1 facility-location selector
+## V1 weighted diminishing WL coverage selector
 
-The final V1 selector uses cumulative **H=2**, retaining raw WL depths 0, 1, 2.
-It supersedes the unfinished log-count/L1 feature-coverage selector, whose code
-and tests have been removed. The graph construction, WL hashing, and frozen
-graph/WL artifacts remain unchanged.
-
-Run inside an environment with the existing pinned NumPy dependency:
-
-```bash
-python3 -m pip install numpy==1.26.4
-python3 -m scripts.selection.ours.select_facility_location
-python3 -m scripts.selection.ours.select_facility_location --max-depth 1
-python3 -m unittest scripts.selection.ours.test_select_facility_location
-```
-
-The selector reads frozen WL data only, validating manifest/schema/configuration,
-the NetworkX PR #8946 compatibility identity, source hashes, artifact hashes,
-IDs/order/counts, raw-count invariants, and vocabulary totals. It does not
-require the original trajectory/graph data or a NetworkX runtime. NumPy is
-required to be exactly 1.26.4 for reproducible float64 operations; the existing
-requirements file already pins it and is not modified.
-
-Within each domain, sparse raw-count vectors supply cosine similarity
-`s_ij = dot(phi_i, phi_j) / (||phi_i||_2 * ||phi_j||_2)`. Counts are not
-binarized or log transformed, and no trajectory L1 normalization is used.
-Zero vectors have cosine zero to every vector, including themselves.
-Sparse per-feature postings accumulate a dense N-by-N Gram matrix, followed
-by the equivalent L2 denominator `sqrt(norm_squared_i * norm_squared_j)`.
-No dense trajectory-by-feature matrix or cross-domain cosine is constructed.
-
-The objective is `F(S) = sum_i max_{j in S} s_ij`, with empty-set value zero.
-Greedy selection scores each remaining candidate by
-`sum_i max(0, s_i_candidate - current_best_i)` and updates each pool row's
-best coverage. Uniform weights are used throughout. A full ranking is computed
-independently for each domain, with the smallest canonical ID breaking exactly
-equal float64 gains; no tie tolerance is used. Candidate gains are computed in
-fixed 64-column blocks. Once all remaining gains are exactly zero, their
-canonical ID order completes the ranking with unchanged objective value.
-
-Budget rounding remains `round((percent / 100) * domain_candidate_count)`,
-the same convention as Random and NovelSelect, including Python's ties to even.
-The current 930 / 1,000 Airline / Retail candidates therefore yield 46 / 50 IDs
-at 5% and 93 / 100 at 10%; counts are always recomputed. Each domain's 5% list
-is an exact ordered prefix of its 10% list. Combined files concatenate the
-independent domain prefixes, so combined-file prefix checks apply per domain.
-
-Default H=2 artifacts are:
+Current V1 uses frozen cumulative **H=2** WL depths 0, 1, 2. The selection
+pipeline is:
 
 ```text
-.cache/ours/facility_location/wl2/
+Trajectory → frozen Action Flow Graph → frozen cumulative H=2 WL features
+→ binary pattern presence → per-domain trajectory frequency n_f
+→ w_f = ln(1+n_f) → J(S) = sum_f w_f * ln(1+c_f(S))
+→ exact greedy marginal gain → independent 5% / 10% domain prefixes
+```
+
+Run on the existing frozen WL cache, without rebuilding graphs or features:
+
+```bash
+python3 -m scripts.selection.ours.select_weighted_coverage
+python3 -m unittest scripts.selection.ours.test_select_weighted_coverage
+```
+
+Each pattern contributes once per trajectory regardless of its raw cached
+occurrence count. Within each domain, `n_f` counts all trajectories containing
+that pattern, and `c_f(S)` counts selected trajectories containing it. Both
+logarithms are natural. The only candidate score is the objective difference:
+
+```text
+delta(tau | S) = sum_{f in tau} ln(1+n_f) * ln((2+c_f)/(1+c_f))
+```
+
+Every remaining candidate is scored at every greedy step. Pattern contributions
+are shared for efficiency; candidate gains are summed using `math.fsum` in
+sorted feature order. Exactly equal gains use the smallest canonical trajectory
+ID, with no tolerance. All candidates receive a rank, including zero-feature
+trajectories. No cosine, facility-location calculation, raw count magnitude,
+normalization, rarity/IDF/depth/length weight, or gradient enters this selector.
+The selector itself needs only the standard library.
+
+Airline and Retail compute separate frequencies, weights, counts, and complete
+rankings. Budget sizes retain `round((percent / 100) * domain_candidate_count)`
+(Python ties to even): Airline 46/93 and Retail 50/100 at 5%/10%. Each domain's
+5% IDs are an exact ordered prefix of its 10% IDs. Combined files concatenate
+domain prefixes in Airline/Retail order.
+
+```text
+.cache/ours/weighted_coverage/wl2/
   manifest.json
   airline_ranking.jsonl
   retail_ranking.jsonl
+  airline_patterns.jsonl
+  retail_patterns.jsonl
   initial_scores.jsonl
 data/selected/areal/ours/wl2/
   airline_retail_5pct_ids.txt
   airline_retail_10pct_ids.txt
 ```
 
-Rankings record actual marginal gain, objective value, initial gain, node and
-feature counts, and mean cosine to the rest of the domain. The manifest records
-the full objective/configuration, NumPy version, sources/hashes, output hashes,
-budget/prefix checks, first ten IDs, gain distributions, feature dimensions,
-matrix shape/dtype/SHA256/actual array bytes, cosine distributions, and length
-correlations. Dense matrices are reconstructed rather than stored.
+Pattern files record `n_f` and `w_f`; rankings record actual gains and objective
+values. The manifest identifies `weighted-diminishing-wl-coverage-v1`, the exact
+objective and binary feature semantics, frozen input/source hashes, output
+hashes, pattern-frequency/weight distributions, first ten IDs, full-ranking
+gain distributions, and exact budget/prefix checks. Length diagnostics report
+Pearson and average-tie Spearman correlations of the initial gain with node
+count and unique H=2 pattern count. Constant vectors yield null correlations.
+Medians average middle values; p90/p95 use nearest rank. Diagnostics never
+change selection. See [the real-data sanity report](weighted_coverage_sanity.md).
 
-Cosine distributions exclude the diagonal and use unordered pairs `i<j`,
-including pairs with zero vectors. Median averages the middle pair; p90/p95 use
-nearest rank. Matrix byte counts describe the float64 array, excluding temporary
-workspaces and Python objects. A 256 MiB matrix limit fails before allocating
-an unexpectedly large pool. Initial gain includes self-similarity; mean cosine
-to the rest excludes it. Pearson and average-tie Spearman correlations with
-node count are reported for both quantities, with undefined coefficients null.
-
-By default H=1 and H=3 receive summary-only matrix/gain sanity analysis.
-No extra greedy rankings or downstream training are run for those summaries.
-Use `--no-sensitivity` to skip them. An explicit `--max-depth 1` or `3` performs
-a sensitivity ranking in its own `wl1`/`wl3` directories, while the main default
-remains H=2. `--wl-cache-dir`, `--cache-dir`, `--output-dir`, and `--domains`
-override validated inputs and outputs.
-
-Selected IDs use the common one-ID-per-line writer. All artifacts stage on
-their destination filesystems and publish with rollback across ranking/ID
-directories, with the completion manifest last. Source hashes are rechecked
-before publication; output cannot enter frozen caches. Repeated runs produce
-byte-identical artifacts. No gradients, IDF/rarity weights, depth weights,
-learned weights, or explicit length penalties are used. Sanity results are
-reported without automatically changing the method.
+Input schema/configuration, hashes, IDs, counts, raw-cache invariants, and
+vocabularies are validated with the existing frozen validators. Only presence
+is retained for scoring. Outputs stage and publish with rollback across cache
+and ID directories, completion manifest last; sources are rechecked before
+publication. Outputs cannot enter frozen graph/WL caches. Repeated executions
+produce byte-identical outputs. `--wl-cache-dir`, `--cache-dir`, `--output-dir`,
+and `--domains` override validated locations/domains; V1 depth remains fixed.
 
 ## Validation experiments
 
-- **Structural–Gradient correlation**: frozen WL similarity versus projected LoRA-gradient similarity.
-- **Structural Coverage@K**: Random / NovelSelect / Ours structural coverage at 5% and 10%.
-- **Gradient-space coverage**: held-out gradient coverage at one shared, untrained reference state.
+- **Main Exp1**: H=2 structural–gradient Spearman over the complete domain pools.
+- **Exp1 figure**: H=2 similarity bins versus mean projected-gradient cosine.
+- **Appendix robustness**: H=1/H=3 Spearman.
+- **Appendix implementation check**: projection-seed stability.
 
 ```bash
-.venv-sft/bin/python -m script.eval.ours.run_experiments
+.venv-sft/bin/python -m script.eval.ours.run_experiments --stage analysis
 ```
+
+The analysis reuses the complete gradient cache and frozen raw-count WL cosine.
+It does not read selected IDs or rankings and does not run selection or training.
+Figures require Matplotlib 3.10.7; `--no-plots` writes tables only. The runner
+checks byte-identical full-data reruns, including figures. Graphs, WL features,
+selector semantics, gradient extraction, and cached arrays remain unchanged.

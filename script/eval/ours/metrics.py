@@ -1,4 +1,4 @@
-"""Read-only validation of the frozen selector; gradients never select examples."""
+"""Full-pool structural/gradient diagnostics, independent of selected IDs."""
 
 import csv
 import hashlib
@@ -11,11 +11,11 @@ import numpy as np
 
 from scripts.selection import common
 from scripts.selection.ours import build_graphs as graphs
-from scripts.selection.ours import select_facility_location as facility
+from scripts.selection.ours import selection_io
+from script.eval.ours import structural_similarity
 
 ROOT = graphs.ROOT
 DOMAINS = graphs.V1_DOMAINS
-METHODS = ("Random", "NovelSelect", "Ours")
 DATA = graphs.DEFAULT_INPUT
 WL_CACHE = ROOT / ".cache/ours/wl_features"
 GRADIENT_CACHE = ROOT / ".cache/gradient_features/qwen3_8b_lora_ref_seed0"
@@ -53,9 +53,7 @@ def frozen_files():
     paths += list((ROOT / "scripts/selection/ours").glob("*.py"))
     paths += list((ROOT / "scripts/training/preprocessing").glob("*.py"))
     paths += [ROOT / "scripts/training/train_sft.py", ROOT / "scripts/selection/common.py"]
-    for directory in (".cache/ours/action_graphs", ".cache/ours/wl_features",
-                      ".cache/ours/facility_location/wl2", "data/selected/areal/random",
-                      "data/selected/areal/novelselect", "data/selected/areal/ours/wl2"):
+    for directory in (".cache/ours/action_graphs", ".cache/ours/wl_features"):
         paths += [path for path in (ROOT / directory).rglob("*") if path.is_file()]
     return paths
 
@@ -68,80 +66,18 @@ def guard_output(output, inputs):
                 f"Output overlaps protected input: {source}")
 
 
-def discover_selections(candidates, selected_root=None):
-    selected_root = Path(selected_root or ROOT / "data/selected/areal")
-    selections, sources = {}, []
-    for method, directory in zip(METHODS, ("random", "novelselect", "ours/wl2")):
-        selections[method] = {}
-        for budget in facility.BUDGETS:
-            suffix = f"_{budget}pct" + ("" if method == "Ours" else "_seed0") + "_ids.txt"
-            matches = sorted((selected_root / directory).glob("*" + suffix))
-            require(len(matches) == 1, f"Require one {method} {budget}% selection; found {matches}")
-            path = matches[0]
-            selected = common.validate_selected_ids(path.read_text().splitlines(), candidates)
-            by_domain = {domain: [sid for sid in selected if sid in set(ids)]
-                         for domain, ids in candidates.items()}
-            for domain, ids in candidates.items():
-                require(len(by_domain[domain]) == facility.budget_sizes(len(ids))[str(budget)],
-                        f"{method} {domain} {budget}%: invalid per-domain budget")
-            selections[method][budget] = by_domain
-            sources.append(path)
-    return selections, records(sources)
-
-
-def load_inputs(wl_cache=WL_CACHE, selected_root=None, data=DATA):
-    _, rows, sources = facility.load_wl_cache(Path(wl_cache), DOMAINS)
+def load_inputs(wl_cache=WL_CACHE, data=DATA):
+    _, rows, sources = selection_io.load_wl_cache(Path(wl_cache), DOMAINS)
     candidates = common.load_candidates(Path(data), DOMAINS)
     for domain in DOMAINS:
         require(candidates[domain] == [row["source_dialog_id"] for row in rows[domain]],
                 f"{domain}: canonical and WL pools differ")
-    selections, selection_sources = discover_selections(candidates, selected_root)
-    # Frozen Ours exports must also agree with the published complete ranking.
-    manifest_path = ROOT / ".cache/ours/facility_location/wl2/manifest.json"
-    manifest = json.loads(manifest_path.read_text())
-    graphs.verify_records(manifest["inputs_and_sources"])
-    sources += manifest["inputs_and_sources"]
-    for domain in DOMAINS:
-        path = ROOT / manifest["domains"][domain]["ranking"]["path"]
-        graphs.verify_records([manifest["domains"][domain]["ranking"]])
-        ranking = [json.loads(line)["source_dialog_id"] for line in path.read_text().splitlines()]
-        for budget in facility.BUDGETS:
-            require(selections["Ours"][budget][domain] == ranking[:facility.budget_sizes(len(ranking))[str(budget)]],
-                    f"{domain}: Ours export is not the frozen greedy prefix")
-    return rows, selections, sources + selection_sources + records([data, manifest_path])
+    return rows, sources + records([data])
 
 
 def structural_matrix(rows, depth=2):
-    # This call is deliberately the frozen selector's implementation, including zeros.
-    return facility.cosine_matrix(facility.raw_vectors(rows, depth))
-
-
-def selected_indices(identifiers, selected):
-    common.validate_selected_ids(selected, identifiers)
-    require(bool(selected), "Coverage requires a nonempty selected set")
-    lookup = {sid: index for index, sid in enumerate(identifiers)}
-    return np.array([lookup[sid] for sid in selected], dtype=np.intp)
-
-
-def structural_coverage(similarity, identifiers, selected):
-    indices = selected_indices(identifiers, selected)
-    denominator = math.fsum(similarity.max(axis=1))
-    representable = int(np.count_nonzero(similarity.diagonal()))
-    require(np.allclose(similarity.max(axis=1), similarity.diagonal(), rtol=0, atol=1e-12)
-            and math.isclose(denominator, representable, rel_tol=0, abs_tol=1e-9),
-            "Full-set structural coverage disagrees with the frozen zero/self convention")
-    require(denominator > 0, "No representable trajectories")
-    numerator = math.fsum(similarity[:, indices].max(axis=1))
-    return numerator / denominator, numerator, denominator
-
-
-def gradient_coverage(similarity, identifiers, selected):
-    indices = selected_indices(identifiers, selected)
-    heldout = np.ones(len(identifiers), dtype=bool)
-    heldout[indices] = False
-    require(heldout.any(), "Gradient coverage requires held-out trajectories")
-    # No zero baseline: a maximum may legitimately be negative.
-    return math.fsum(similarity[heldout][:, indices].max(axis=1)) / int(heldout.sum())
+    # Exp1 keeps frozen raw-count cosine, independently of the selection objective.
+    return structural_similarity.cosine_matrix(structural_similarity.raw_vectors(rows, depth))
 
 
 def gradient_cosine(sketches):

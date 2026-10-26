@@ -3,6 +3,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -15,7 +16,8 @@ from script.eval.ours import metrics as m
 from script.eval.ours import extract_gradients as extraction
 from script.eval.ours import analyze as analysis
 from script.eval.ours import run_experiments as runner
-from scripts.selection.ours import select_facility_location as facility
+from script.eval.ours import gradient_provenance as provenance
+from script.eval.ours import structural_similarity as similarity
 from scripts.training.preprocessing.qwen3_trajectory import encode_trajectory_assistant_only
 
 
@@ -145,12 +147,17 @@ class GradientTests(unittest.TestCase):
 
 
 class MetricsTests(unittest.TestCase):
-    def test_structural_cosine_is_exact_frozen_implementation_and_does_not_mutate(self):
+    def test_raw_count_cosine_keeps_magnitudes_and_zero_convention(self):
+        ids, matrix = similarity.cosine_matrix({"a": {"x": 3, "y": 4}, "b": {"x": 1}, "zero": {}})
+        self.assertEqual(ids, ["a", "b", "zero"])
+        np.testing.assert_array_equal(matrix, [[1, .6, 0], [.6, 1, 0], [0, 0, 0]])
+
+    def test_structural_cosine_preserves_raw_count_semantics_and_does_not_mutate(self):
         rows = [{"source_dialog_id": "a", "wl_features": {"wl0:" + "a" * 32: 2, "wl3:" + "b" * 32: 9}},
                 {"source_dialog_id": "b", "wl_features": {"wl0:" + "a" * 32: 3}}]
         before = deepcopy(rows)
         ids, matrix = m.structural_matrix(rows)
-        expected_ids, expected = facility.cosine_matrix(facility.raw_vectors(rows, 2))
+        expected_ids, expected = similarity.cosine_matrix(similarity.raw_vectors(rows, 2))
         self.assertEqual(ids, expected_ids)
         np.testing.assert_array_equal(matrix, expected)
         self.assertEqual(rows, before)
@@ -178,42 +185,8 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(len([row for row in rows if row["pair_count"]]), 3)
         self.assertEqual(rows, m.decile_bins(structural, gradients))
 
-    def test_structural_coverage_denominator_includes_zero_rule(self):
-        ids, similarity = facility.cosine_matrix({"a": {"x": 1}, "b": {"x": 3, "y": 4}, "zero": {}})
-        ratio, numerator, denominator = m.structural_coverage(similarity, ids, ["a"])
-        self.assertAlmostEqual(numerator, 1.6)
-        self.assertEqual(denominator, 2.)
-        self.assertAlmostEqual(ratio, .8)
 
-    def test_gradient_coverage_excludes_selected_and_retains_negative_maximum(self):
-        similarity = np.array([[1., -.2, -.8], [-.2, 1., -.3], [-.8, -.3, 1.]])
-        self.assertAlmostEqual(m.gradient_coverage(similarity, ["a", "b", "c"], ["a"]), -.5)
-        self.assertAlmostEqual(m.gradient_coverage(similarity, ["a", "b", "c"], ["a", "b"]), -.3)
-        with self.assertRaises(ValueError):
-            m.gradient_coverage(similarity, ["a", "b", "c"], ["a", "b", "c"])
 
-    def test_selection_discovery_checks_budget_unknown_duplicate_and_ambiguous_ids(self):
-        candidates = {domain: [f"{domain.lower()}_dialog_{i}" for i in range(20)] for domain in m.DOMAINS}
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            for directory in ("random", "novelselect", "ours/wl2"):
-                (root / directory).mkdir(parents=True)
-                for percent in (5, 10):
-                    suffix = "" if directory.startswith("ours") else "_seed0"
-                    path = root / directory / f"airline_retail_{percent}pct{suffix}_ids.txt"
-                    path.write_text("\n".join(sid for ids in candidates.values() for sid in ids[:round(percent / 100 * 20)]) + "\n")
-            selected, _ = m.discover_selections(candidates, root)
-            self.assertEqual(len(selected["Random"][5]["Airline"]), 1)
-            path = root / "random/airline_retail_5pct_seed0_ids.txt"
-            good = path.read_text()
-            for invalid in ("unknown\n", good + good, good.splitlines()[0] + "\n"):
-                path.write_text(invalid)
-                with self.assertRaises(ValueError):
-                    m.discover_selections(candidates, root)
-            path.write_text(good)
-            (path.parent / "extra_5pct_seed0_ids.txt").write_text(good)
-            with self.assertRaises(ValueError):
-                m.discover_selections(candidates, root)
 
     def test_protected_outputs_fail_before_mutation_and_source_verification(self):
         with TemporaryDirectory() as temporary:
@@ -234,15 +207,40 @@ class MetricsTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_existing_gradient_metrics_provenance_remains_verifiable(self):
+        record = {"path": provenance.METRICS_PATH, "sha256": provenance.REFERENCE_SHA256}
+        verified = provenance.verify_sources([record])
+        self.assertEqual(verified, m.records([m.ROOT / provenance.METRICS_PATH]))
+
+    def test_changed_gradient_helpers_and_unknown_provenance_are_rejected(self):
+        original = subprocess.run(["git", "show", f"{provenance.REFERENCE_COMMIT}:{provenance.METRICS_PATH}"],
+                                  cwd=m.ROOT, check=True, stdout=subprocess.PIPE).stdout
+        current = (m.ROOT / provenance.METRICS_PATH).read_text()
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / provenance.METRICS_PATH
+            path.parent.mkdir(parents=True)
+            path.write_text(current.replace("if not condition:", "if condition:"))
+            record = {"path": provenance.METRICS_PATH, "sha256": provenance.REFERENCE_SHA256}
+            from types import SimpleNamespace
+            with patch.object(m, "ROOT", root), \
+                    patch.object(provenance.subprocess, "run", return_value=SimpleNamespace(stdout=original)):
+                with self.assertRaisesRegex(ValueError, "helper semantics changed"):
+                    provenance.verify_sources([record])
+                with self.assertRaisesRegex(ValueError, "Unrecognized"):
+                    provenance.verify_sources([{**record, "sha256": "0" * 64}])
+            critical = root / "extract_gradients.py"
+            critical.write_text("original")
+            records = m.records([critical])
+            critical.write_text("changed")
+            with self.assertRaises(ValueError):
+                provenance.verify_sources(records)
+
     def test_full_cpu_analysis_rerun_with_toy_gradients_is_byte_identical(self):
-        features, selections = {}, {method: {budget: {} for budget in (5, 10)} for method in m.METHODS}
+        features = {}
         for domain in m.DOMAINS:
             features[domain] = [{"source_dialog_id": f"{domain.lower()}_dialog_{i:02d}",
                 "wl_features": {f"wl{depth}:" + chr(97 + i % 3) * 32: i % 4 + 1 for depth in range(4)}} for i in range(20)]
-            ids = [row["source_dialog_id"] for row in features[domain]]
-            for index, method in enumerate(m.METHODS):
-                for budget in (5, 10):
-                    selections[method][budget][domain] = ids[index:index + round(budget / 100 * len(ids))]
         identifiers = [row["source_dialog_id"] for domain in m.DOMAINS for row in features[domain]]
         rng = np.random.default_rng(0)
         arrays = [rng.normal(size=(40, 16384)) for _ in range(2)]
@@ -251,54 +249,54 @@ class ExecutionTests(unittest.TestCase):
             frozen = root / "frozen.json"
             frozen.write_text("unchanged")
             with patch.object(m, "frozen_files", return_value=[frozen]), \
-                    patch.object(m, "load_inputs", return_value=(features, selections, m.records([frozen]))), \
+                    patch.object(m, "load_inputs", return_value=(features, m.records([frozen]))), \
                     patch.object(analysis, "load_gradients", return_value=(identifiers, arrays, {"initial_lora_sha256": "toy"}, [])):
+                (root / "one").mkdir()
+                for name in analysis.REMOVED_ARTIFACTS:
+                    (root / "one" / name).write_text("retired result")
                 first = analysis.analyze(root / "one", plots=False)
+                self.assertTrue(all(not (root / "one" / name).exists() for name in analysis.REMOVED_ARTIFACTS))
                 second = analysis.analyze(root / "two", plots=False)
             self.assertEqual(first, second)
             self.assertEqual(runner.directory_hashes(root / "one"), runner.directory_hashes(root / "two"))
             self.assertEqual(frozen.read_text(), "unchanged")
             self.assertEqual(len(first["bins"]), 20)
-            self.assertEqual({row["pair_count"] for row in first["projection_stability"]}, {190})
+            self.assertEqual(set(first["correlation"][0]), {"domain", "pair_count", "H2_main"})
+            self.assertEqual(set(first["appendix"]["depth_robustness"][0]), {"domain", "H1", "H3"})
+            self.assertNotIn("coverage", analysis.report(first).lower())
+            self.assertEqual({row["pair_count"] for row in first["appendix"]["projection_stability"]}, {190})
             self.assertTrue(all(row["negative_pairs"] > 0 for row in first["gradient_cosine_statistics"].values()))
 
-    def test_fresh_machine_cache_preparation_preserves_frozen_selection_exports(self):
+    def test_fresh_machine_preparation_only_builds_graph_and_wl_caches(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             data = root / "data.jsonl"
             data.write_text("canonical input")
-            selected = root / "data/selected/areal/ours/wl2"
-            selected.mkdir(parents=True)
-            for budget in (5, 10):
-                (selected / f"airline_retail_{budget}pct_ids.txt").write_text(f"frozen-{budget}\n")
-            graph_cache, wl_cache, facility_base = [root / name for name in ("graph", "wl", "facility")]
-
+            graph_cache, wl_cache = root / "graph", root / "wl"
             def prepare(directory):
                 directory.mkdir(parents=True)
                 (directory / "manifest.json").write_text("{}")
-
-            def select(**kwargs):
-                self.assertNotEqual(kwargs["output_dir"], selected)
-                kwargs["output_dir"].mkdir(parents=True)
-                for budget in (5, 10):
-                    name = f"airline_retail_{budget}pct_ids.txt"
-                    (kwargs["output_dir"] / name).write_bytes((selected / name).read_bytes())
-                prepare(facility_base / "wl2")
-
             with patch.object(m, "ROOT", root), patch.object(m, "DATA", data), \
                     patch.object(runner.graphs, "DEFAULT_CACHE", graph_cache), \
                     patch.object(runner.wl, "DEFAULT_CACHE", wl_cache), \
-                    patch.object(facility, "CACHE_BASE", facility_base), \
                     patch.object(runner.graphs, "build_cache", side_effect=lambda: prepare(graph_cache)) as graph_build, \
                     patch.object(runner.wl, "build_cache", side_effect=lambda: prepare(wl_cache)) as wl_build, \
-                    patch.object(facility, "select", side_effect=select) as select_build, \
                     patch.object(m, "load_inputs"):
                 runner.prepare_caches()
                 runner.prepare_caches()
             graph_build.assert_called_once()
             wl_build.assert_called_once()
-            select_build.assert_called_once()
-            self.assertEqual((selected / "airline_retail_5pct_ids.txt").read_text(), "frozen-5\n")
+            self.assertFalse((root / "data/selected").exists())
+
+    def test_exp1_loads_complete_pool_without_selected_ids_or_ranking(self):
+        features = {domain: [{"source_dialog_id": f"{domain.lower()}_dialog_0"}] for domain in m.DOMAINS}
+        candidates = {domain: [row["source_dialog_id"] for row in rows] for domain, rows in features.items()}
+        with patch.object(m.selection_io, "load_wl_cache", return_value=({}, features, [])), \
+                patch.object(m.common, "load_candidates", return_value=candidates), \
+                patch.object(m, "records", return_value=[]):
+            rows, sources = m.load_inputs()
+        self.assertEqual(rows, features)
+        self.assertEqual(sources, [])
 
     def test_runner_orders_stages_and_performs_deterministic_rerun_without_gpu(self):
         calls = []
@@ -308,13 +306,13 @@ class ExecutionTests(unittest.TestCase):
             def analyze(**kwargs):
                 directory = Path(kwargs["output"])
                 directory.mkdir(exist_ok=True)
-                m.write_json(directory / "summary.json", {"structural_only": kwargs.get("structural_only", False)})
-                calls.append("structural" if kwargs.get("structural_only") else "analysis")
+                m.write_json(directory / "summary.json", {"stage": "complete"})
+                calls.append("analysis")
 
             with patch.object(runner, "prepare_caches"), patch.object(analysis, "analyze", side_effect=analyze), \
                     patch.object(extraction, "run", side_effect=lambda **kwargs: calls.append("gradients")):
                 runner.run(output=root / "output", gradient_cache=root / "gradients")
-            self.assertEqual(calls, ["structural", "gradients", "analysis", "analysis"])
+            self.assertEqual(calls, ["gradients", "analysis", "analysis"])
 
 
 if __name__ == "__main__":
