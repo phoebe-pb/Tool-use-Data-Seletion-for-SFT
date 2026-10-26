@@ -21,6 +21,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -272,6 +273,26 @@ class Runner:
                     accelerate_version=accelerate.__version__, gpu_model=torch.cuda.get_device_name(), adapter_bytes=adapter_bytes,
                     model_cache_bytes=sum(path.stat().st_size for path in shards))
 
+    def isolated_runtime_check(self, cfg, runs):
+        # empty_cache() does not destroy the probe's CUDA context. Keep that
+        # context out of the launcher so the subsequent idle_gpu() check cannot
+        # mistake it for another job when container/host PIDs differ.
+        worker = '''
+import sys
+from pathlib import Path
+from scripts.training.run_sft import Runner, parse_args, read_json, write_json
+payload = read_json(Path(sys.argv[1]))
+runner = Runner(parse_args(['--selector', payload['selector']]), root=payload['root'])
+write_json(Path(sys.argv[2]), runner.runtime_check(payload['config'], payload['runs']))
+'''
+        with tempfile.TemporaryDirectory(prefix='sft-runtime-') as temporary:
+            request, response = Path(temporary) / 'request.json', Path(temporary) / 'response.json'
+            write_json(request, dict(root=str(self.root), selector=self.selector, config=cfg, runs=runs))
+            result = self.command(self.python, '-c', worker, str(request), str(response), check=False)
+            require(result.returncode == 0, f'Runtime probe failed (exit {result.returncode}):\n{result.stdout}')
+            require(response.is_file(), 'Runtime probe did not produce its report')
+            return read_json(response)
+
     def git_check(self, runs):
         branch = self.git('branch', '--show-current')
         require(branch, 'Detached Git HEAD')
@@ -292,7 +313,7 @@ class Runner:
     def preflight(self, report):
         statuses = {info['run_name']: self.completed(info) for info in report['runs']}
         self.idle_gpu()
-        runtime = self.runtime_check(report['config'], report['runs'])
+        runtime = self.isolated_runtime_check(report['config'], report['runs'])
         remaining = sum(receipt is None for receipt in statuses.values())
         # Retain local checkpoints; allow checkpoint rotation plus artifact/LFS copies.
         needed = (remaining * 5 + 6) * runtime['adapter_bytes'] + 1408 * 2**20 if remaining else 0
