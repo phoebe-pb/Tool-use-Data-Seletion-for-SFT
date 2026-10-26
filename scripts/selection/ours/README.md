@@ -445,3 +445,13 @@ before publication; output cannot enter frozen caches. Repeated runs produce
 byte-identical artifacts. No gradients, IDF/rarity weights, depth weights,
 learned weights, or explicit length penalties are used. Sanity results are
 reported without automatically changing the method.
+
+## Validation experiments
+
+- **Structural–Gradient correlation**: frozen WL similarity versus projected LoRA-gradient similarity.
+- **Structural Coverage@K**: Random / NovelSelect / Ours structural coverage at 5% and 10%.
+- **Gradient-space coverage**: held-out gradient coverage at one shared, untrained reference state.
+
+```bash
+.venv-sft/bin/python -m script.eval.ours.run_experiments
+```

@@ -108,6 +108,18 @@ nohup bash -c '
 tail -f "$LOG_FILE"
 ```
 
+## Ours validation experiments
+
+- **Structural–Gradient correlation**: compare frozen WL similarity with projected LoRA-gradient similarity.
+- **Structural Coverage@K**: compare structural coverage of Random, NovelSelect, and Ours at 5%/10%.
+- **Gradient-space coverage**: compare held-out supervision coverage using the shared untrained reference state.
+
+```bash
+mkdir -p logs/ours
+nohup .venv-sft/bin/python -m script.eval.ours.run_experiments \
+  > logs/ours/structural_gradient.log 2>&1 < /dev/null &
+```
+
 ## Optionally reproduce selection
 
 Skip this section when using the downloaded canonical trajectories and selected ID files.
