@@ -183,3 +183,113 @@ Optional `error_type` values are `value_already_known_semantically`,
 `literal_substring_false_match`, `generic_value_not_filtered`, `wrong_provider`,
 `format_normalization`, and `other`. These are annotation options only; the
 auditor never fills labels or error types and uses no LLM judge.
+
+## Reusable WL subtree features
+
+In a Python 3.12+ selection environment, install the pinned selection requirements,
+or install only `networkx==3.7` for this stage:
+
+```bash
+python3 -m pip install networkx==3.7
+python3 -m scripts.selection.ours.build_wl_features
+python3 -m scripts.selection.ours.build_wl_features \
+  --graph-cache-dir .cache/ours/action_graphs \
+  --cache-dir .cache/ours/wl_features --domains Airline Retail \
+  --max-iterations 3 --digest-size 16
+python3 -m unittest scripts.selection.ours.test_build_wl_features
+```
+
+The runtime requires exactly NetworkX 3.7, checking both distribution metadata
+and the imported module version. `requirements-selection.txt` pins the same
+version. WL hashes are version-sensitive; another version fails before writing
+features. Graph construction and dependency decisions remain frozen.
+
+NetworkX 3.7 contains a confirmed directed edge-labelled WL prefix bug
+([NetworkX #8945](https://github.com/networkx/networkx/issues/8945)). We apply
+the pending upstream fix from [PR #8946](https://github.com/networkx/networkx/pull/8946)
+locally so incoming (`p_`) and outgoing (`s_`) edge-label neighborhoods remain
+distinct. This is a compatibility application of the upstream NetworkX fix,
+not a new custom WL algorithm.
+
+The project-local helper is the upstream directed neighborhood aggregator with
+only the two missing-parentheses fixes. A lock-protected scope installs it in
+module memory for the existing public NetworkX call and restores the original
+helper on success or failure. No installed NetworkX or virtualenv files are
+edited. `configuration.networkx_compatibility_patch` records the patch identity
+and upstream references in the manifest. Rebuild earlier unpatched WL caches;
+depths 1–3 hashes change under the corrected direction semantics, while the
+stored feature schema and prefix-truncation rules remain the same.
+
+Each stored action graph projects to an `nx.DiGraph` with only `tool_name` on
+nodes and `edge_type` (`dependency` or `sequence`) on directed edges. An exact
+edge-pair collision fails conversion. Arguments, results, observation flags,
+message indices, positions, matched values, domains, and trajectory IDs are
+excluded from WL labels. The official call is:
+
+```python
+nx.weisfeiler_lehman_subgraph_hashes(
+    G,
+    node_attr="tool_name",
+    edge_attr="edge_type",
+    iterations=MAX_ITERATIONS,  # default 3
+    digest_size=DIGEST_SIZE,    # default 16 bytes
+    include_initial_labels=True,
+)
+```
+
+This is one WL run per nonempty graph. Every node contributes one count at
+each depth 0–3, using keys `wl{depth}:{hash}`. Depth 0 hashes the exact tool
+name. Feature keys include depth even when two depths happen to share a digest.
+Stored vectors contain lexicographically sorted positive integer **raw counts**;
+they are unnormalized and do not use a shared dense feature vocabulary.
+Airline and Retail vocabulary statistics are computed independently.
+
+One maximum-depth cache supports all three representations:
+
+| Representation | Retained depths | L1 count |
+| --- | --- | --- |
+| WL-1 | 0–1 | `2 * num_nodes` |
+| WL-2 | 0–2 | `3 * num_nodes` |
+| WL-3 | 0–3 | `4 * num_nodes` |
+
+Use `truncate_features(features, max_depth)` to retain keys whose parsed depth
+is at most the requested maximum. It neither imports nor invokes NetworkX.
+The WL-1 and WL-2 maps are prefix-depth filters of the same stored WL-3 map;
+they are not independently hashed or written as duplicate feature files.
+Other positive `--max-iterations` values store depths 0 through that maximum
+and statistics for every supported positive truncation. `--digest-size` accepts
+1–64 bytes, matching BLAKE2b's limit.
+
+The output cache contains `manifest.json`, `airline.jsonl`, and `retail.jsonl`
+(only requested domain files are written). Each trajectory record contains
+`source_dialog_id`, `domain`, `num_nodes`, `wl_features`, and
+`stats.max_iterations` / `stats.feature_stats_by_max_depth`. For every supported
+truncation, the statistics are `num_unique_features`, `l1`, and
+`l2 = sqrt(sum(count**2))`. Empty graphs have `{}` features, zero unique counts,
+L1 zero, and L2 `0.0` at every depth; no synthetic empty-graph feature is added.
+
+The manifest records the NetworkX version, configuration, graph manifest/file
+hashes, extractor/helper/requirements hashes, domain trajectory/node/zero-node
+counts, and output hashes. `num_features_by_depth` reports exact-depth domain
+vocabulary sizes; `num_features_by_max_depth` reports cumulative sizes.
+`unique_features_per_trajectory_by_max_depth` records min/p50/p95/max/mean
+distributions, including empty graphs and using nearest-rank percentiles.
+Stdout prints these totals, vocabularies, and distributions.
+
+Graph schema/configuration, file hashes, trajectory IDs/counts/order, structural
+projection, hash lengths, exact depth coverage, positive counts, nested supports,
+and L1/L2 invariants are validated. Publication stages all requested domains,
+rechecks source hashes, and atomically replaces complete files with the manifest
+last, restoring previous artifacts on publication errors. There are no timestamps
+or temporary paths in the manifest; reruns are byte-identical. Feature outputs
+cannot overwrite the source graphs. No similarity or selection is computed.
+Future similarity code can choose a depth prefix before computing cosine
+similarity; the cached raw vectors remain unnormalized.
+
+The tests verify direction using both a labeled single typed edge and a
+three-node chain with their reversals, plus outward versus inward directed
+stars. They also verify edge-type and tool-name sensitivity, node-ID invariance,
+repeated-motif counts, helper restoration, and reuse of all three depth prefixes
+with only one official hash call. The compatibility fix distinguishes the
+single-edge reversal that collided under unpatched NetworkX 3.7. See the
+[official function documentation](https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.graph_hashing.weisfeiler_lehman_subgraph_hashes.html).
