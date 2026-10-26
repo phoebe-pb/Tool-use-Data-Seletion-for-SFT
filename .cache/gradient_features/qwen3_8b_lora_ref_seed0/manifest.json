@@ -1,0 +1,27 @@
+{
+  "artifacts": [
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/seed0.npy",
+      "sha256": "c6b955e6da4aaebcd4ec49ef30010a7fb1d145a86ec2ffe92cf24d5dc710aa1a"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/seed1.npy",
+      "sha256": "70a027834e56b5ae5cec10df263c4642a8a7e3296968da2eebe458eb68a813b7"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/state_verification.json",
+      "sha256": "00014fdfaad292f98a9802f3e72fb4906203c7e187f09d358c53d34071ea947e"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/trajectories.jsonl",
+      "sha256": "19c3ef6268b093570108f54892a0e2a7771627b2f71dc474bdd930eb1ae1f3d4"
+    }
+  ],
+  "count": 1930,
+  "reference": {
+    "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/reference.json",
+    "sha256": "3faeb75cfaaa2aa2bdf5fab1fd02835a7e5b8de6073c4920a9c5f3314135facb"
+  },
+  "stage": "complete",
+  "version": 1
+}

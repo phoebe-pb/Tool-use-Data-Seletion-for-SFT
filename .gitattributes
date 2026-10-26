@@ -1,6 +1,5 @@
 data/**/*.parquet filter=lfs diff=lfs merge=lfs -text
 data/**/*.jsonl filter=lfs diff=lfs merge=lfs -text
-
 checkpoints/**/*.safetensors filter=lfs diff=lfs merge=lfs -text
-
 results/**/results.json filter=lfs diff=lfs merge=lfs -text
+.cache/gradient_features/qwen3_8b_lora_ref_seed0/seed*.npy filter=lfs diff=lfs merge=lfs -text
