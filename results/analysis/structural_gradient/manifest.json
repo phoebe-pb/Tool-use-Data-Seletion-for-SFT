@@ -1,0 +1,280 @@
+{
+  "artifacts": [
+    {
+      "path": "gradient_coverage.csv",
+      "sha256": "806af3d904eea7e018fd72b30dc7b9aabff017dc4c7d734414e3c7e4024ce217"
+    },
+    {
+      "path": "gradient_projection_stability.json",
+      "sha256": "08b7d066c17be6a0c0cd93228b47f5bd75301985ec1aa31020bf965044de7259"
+    },
+    {
+      "path": "struct_grad_bins.csv",
+      "sha256": "e50a41e751420842ac21917162335eb79262cd82915ef46ccd9ecdc6cb71711b"
+    },
+    {
+      "path": "struct_grad_correlation.csv",
+      "sha256": "694494be6e6f3683bed249e89fc89f4dfbff905912292b5d9ee26593765aa5e4"
+    },
+    {
+      "path": "structural_coverage.csv",
+      "sha256": "da5427b7ee8c13263c27fafc92cc366ca6fb20bcef8b4d7de3c3fdfa80b512ea"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "bc311fc111403051022096571dcdf05229ead0b4f6a41ff56b78231f070ad8ee"
+    },
+    {
+      "path": "summary.md",
+      "sha256": "888bfb371bcaa1d66b916f673e88a111527c915e9219c034b3ca884d64694e96"
+    }
+  ],
+  "configuration": {
+    "binning": "inverted-CDF deciles; equal values in lower bin; empty bins retained",
+    "blas_threads": 1,
+    "gradient_selection_access": false,
+    "gradient_similarity": "Cosine similarity of deterministic projected LoRA gradients, not exact full-gradient cosine.",
+    "heldout_gradient_coverage": "mean over D\\S of max over S",
+    "main_depth": 2,
+    "negative_gradient_cosines": "retained",
+    "numpy_version": "1.26.4",
+    "pairs": "within-domain unordered i<j",
+    "sensitivity_depths": [
+      1,
+      3
+    ]
+  },
+  "frozen_inputs_unchanged": true,
+  "sources": [
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/manifest.json",
+      "sha256": "5273b612ade0d50934b4143b5c57fb8b3feba488fea6f9d95dc22fa8c434200e"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/reference.json",
+      "sha256": "3faeb75cfaaa2aa2bdf5fab1fd02835a7e5b8de6073c4920a9c5f3314135facb"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/seed0.npy",
+      "sha256": "c6b955e6da4aaebcd4ec49ef30010a7fb1d145a86ec2ffe92cf24d5dc710aa1a"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/seed1.npy",
+      "sha256": "70a027834e56b5ae5cec10df263c4642a8a7e3296968da2eebe458eb68a813b7"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/state_verification.json",
+      "sha256": "00014fdfaad292f98a9802f3e72fb4906203c7e187f09d358c53d34071ea947e"
+    },
+    {
+      "path": ".cache/gradient_features/qwen3_8b_lora_ref_seed0/trajectories.jsonl",
+      "sha256": "19c3ef6268b093570108f54892a0e2a7771627b2f71dc474bdd930eb1ae1f3d4"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/config.json",
+      "sha256": "f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/generation_config.json",
+      "sha256": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model-00001-of-00005.safetensors",
+      "sha256": "31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model-00002-of-00005.safetensors",
+      "sha256": "5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model-00003-of-00005.safetensors",
+      "sha256": "c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model-00004-of-00005.safetensors",
+      "sha256": "b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model-00005-of-00005.safetensors",
+      "sha256": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/model.safetensors.index.json",
+      "sha256": "f9fdbcb91c23971c13ec5d5f2573d2349e8f61f2f049371ec699281748fdb1bc"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/tokenizer.json",
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/tokenizer_config.json",
+      "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"
+    },
+    {
+      "path": ".cache/huggingface/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218/vocab.json",
+      "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    },
+    {
+      "path": ".cache/ours/action_graphs/airline.jsonl",
+      "sha256": "543aec1e010fa31a194c599b0fd24ac04e564971e8a59a83562b115cc2dead8f"
+    },
+    {
+      "path": ".cache/ours/action_graphs/manifest.json",
+      "sha256": "d065615d852e6dbcae5c82f7c654adb691fb6533841b15f6fe80cc6d0caa487e"
+    },
+    {
+      "path": ".cache/ours/action_graphs/retail.jsonl",
+      "sha256": "27955ff6657b1d3b44294191f9bb48f9f1bc1f871a03b619b011e2ed9437ccbf"
+    },
+    {
+      "path": ".cache/ours/facility_location/wl2/airline_ranking.jsonl",
+      "sha256": "bebb7a933647c4201cb21945f6c18244bafe92850fddb1405b93d3727180550f"
+    },
+    {
+      "path": ".cache/ours/facility_location/wl2/initial_scores.jsonl",
+      "sha256": "3f891a0ec376f739afdbe43e7ed5099c1f958948e5134c78395d84fa2d615b86"
+    },
+    {
+      "path": ".cache/ours/facility_location/wl2/manifest.json",
+      "sha256": "1ca58ad9fd9a42a3fefa1caad5fc2dfafe430cbee1b43dca1fe143f23af52179"
+    },
+    {
+      "path": ".cache/ours/facility_location/wl2/retail_ranking.jsonl",
+      "sha256": "9fc789d84d8e82bcbda4993525ca5909c46dac21a103adbc7795d3e77be22741"
+    },
+    {
+      "path": ".cache/ours/wl_features/airline.jsonl",
+      "sha256": "ccb92b6750f129bb3a509748ffa6810ed1e5dd65647e584082ef37cdfae8dc97"
+    },
+    {
+      "path": ".cache/ours/wl_features/manifest.json",
+      "sha256": "0a9d56dd619528f53ee32b2aefc1862bc12450eb34b433af91ee9e34e3266545"
+    },
+    {
+      "path": ".cache/ours/wl_features/retail.jsonl",
+      "sha256": "bbbd104bc9161ce5b3ce4ac6a8e516055629b990ea3b725cdb20eec96e873d53"
+    },
+    {
+      "path": "data/processed/areal/areal_traj.jsonl",
+      "sha256": "daee525ea97c36173e21c055a0a6b4bc5b43b1e39852c0adf8457f4c42eaf40e"
+    },
+    {
+      "path": "data/selected/areal/novelselect/airline_retail_10pct_seed0_ids.txt",
+      "sha256": "1573f8bed9089f28043ab6d1f6fabd46ad53bd557cf07a6cf6df7c15994dbb8c"
+    },
+    {
+      "path": "data/selected/areal/novelselect/airline_retail_5pct_seed0_ids.txt",
+      "sha256": "423deea7a86edeffc4b680f445c57311c217001add2b98a96e3384f797d46866"
+    },
+    {
+      "path": "data/selected/areal/ours/wl2/airline_retail_10pct_ids.txt",
+      "sha256": "4ebbec6dcbe6bb279e89642bc9692bd9e8311461e449bc62f670483c821c8310"
+    },
+    {
+      "path": "data/selected/areal/ours/wl2/airline_retail_5pct_ids.txt",
+      "sha256": "d1e9835d76b0021fc41d557cc45fc867649182a8892c5e1344260b2d2de8df15"
+    },
+    {
+      "path": "data/selected/areal/random/airline_retail_10pct_seed0_ids.txt",
+      "sha256": "7d1685f5a256dd048bd93dc73f56f607cb628ec00aae81f5e9f90a8472685334"
+    },
+    {
+      "path": "data/selected/areal/random/airline_retail_5pct_seed0_ids.txt",
+      "sha256": "acea24f25da6ee82811757cbefd307356c8338cfdbedd6f61af7167ee59e7958"
+    },
+    {
+      "path": "requirements-selection.txt",
+      "sha256": "4abb01d5a973333af243e320a9ee82877d3b341095cff75813d000272b473f93"
+    },
+    {
+      "path": "requirements-train.txt",
+      "sha256": "99104d7197c7754f3751d3d0083abcbbea968a1b43bd9ff4e7646cb73e2f8a89"
+    },
+    {
+      "path": "script/eval/ours/analyze.py",
+      "sha256": "58441f499c64cc7a3f103ddcd1ae1c26a79c68bb01a54a9e04c0da081d051b04"
+    },
+    {
+      "path": "script/eval/ours/extract_gradients.py",
+      "sha256": "9b8468892571f35c08ff2077b9af013c1581a0589ac512ade26bb3b9ef636dd0"
+    },
+    {
+      "path": "script/eval/ours/metrics.py",
+      "sha256": "47037228f31a127c278a5edc7385d1be3f5b9432eedf98f424876be0ce0ea211"
+    },
+    {
+      "path": "script/eval/ours/run_experiments.py",
+      "sha256": "6d2bc6fef669bead83fb373b445f898ebde7e42233ac77eb84863ae84e228634"
+    },
+    {
+      "path": "script/eval/ours/test_experiments.py",
+      "sha256": "5fc8bc49653c6b47e31110b9073e2f71d1fb99b42ce21863d8988965c8bfb1d8"
+    },
+    {
+      "path": "scripts/selection/common.py",
+      "sha256": "e010dc2eaa781bc25979352666470548095080121a0865e4f1a1c2942606fa96"
+    },
+    {
+      "path": "scripts/selection/ours/analyze_wl_sanity.py",
+      "sha256": "f82171a2d904347af15fccc99adf654f3640067f60729dc99e8017b82bee2ccf"
+    },
+    {
+      "path": "scripts/selection/ours/audit_dependencies.py",
+      "sha256": "b106edc9c5c6a0a88ce6ca721f2e9b1f2dafbe9abc4b2101b13016c7184f0067"
+    },
+    {
+      "path": "scripts/selection/ours/build_graphs.py",
+      "sha256": "2bc19eff3375a3a8dfab53b56b4a422b53bb9dc45dc87c90ca0f19904d0809ff"
+    },
+    {
+      "path": "scripts/selection/ours/build_wl_features.py",
+      "sha256": "98bf864076c257c82599bce212782e485ffa91cbec645d0e529cd2c6dd883881"
+    },
+    {
+      "path": "scripts/selection/ours/select_facility_location.py",
+      "sha256": "04420daa7f4f8d2a7b72613ef499ce0477a2b9ef240058deb624d5aa083ef19b"
+    },
+    {
+      "path": "scripts/selection/ours/test_analyze_wl_sanity.py",
+      "sha256": "a9daa4dd2a70c343cb33c6ecec154428caf28eb09d6273e449445a0ee1f3c822"
+    },
+    {
+      "path": "scripts/selection/ours/test_audit_dependencies.py",
+      "sha256": "cb1b3fa3b8bbcd25531af76f5ac59f7350cfa1fc5a929230d72baadaad78e510"
+    },
+    {
+      "path": "scripts/selection/ours/test_build_graphs.py",
+      "sha256": "9ecfc3a788d8b926c04d32d8c670b60beaa024a16be90231c07b29bde97a66fa"
+    },
+    {
+      "path": "scripts/selection/ours/test_build_wl_features.py",
+      "sha256": "d3f9df747cf28378abaf8a5f922a547ba29381ea976d7d359b7c4c305f8796ba"
+    },
+    {
+      "path": "scripts/selection/ours/test_select_facility_location.py",
+      "sha256": "b0bb5040f92172d4d684289ab18c81fa70ef4612cb10b834044e3bdaad4f3f7d"
+    },
+    {
+      "path": "scripts/training/configs/qwen3_8b_lora.yaml",
+      "sha256": "3b84f5bbd9f8591f016b8e056fb4f73f0dc7bc63e2c9c9c76931790b99b8d99e"
+    },
+    {
+      "path": "scripts/training/preprocessing/__init__.py",
+      "sha256": "f5b871bc2fe2a1bbd1a3bbf7f3d9f95bbaaab814be2919565f98f7792b0ed17c"
+    },
+    {
+      "path": "scripts/training/preprocessing/qwen3_trajectory.py",
+      "sha256": "5b6e6deb5749740ad794dfc37f90a4223fff0ed85d1168f2fdddcf77305bd345"
+    },
+    {
+      "path": "scripts/training/preprocessing/tau2_tools.py",
+      "sha256": "af09726aa4317d761f7b4b633f402412b04c00a722b956a34993f69261e4a5e5"
+    },
+    {
+      "path": "scripts/training/train_sft.py",
+      "sha256": "a6704dd99d5c848ae4c0afb341f37b0b1496d4e2e927c1ba2bbcdeb54847f3f5"
+    }
+  ],
+  "stage": "complete",
+  "version": 1
+}
