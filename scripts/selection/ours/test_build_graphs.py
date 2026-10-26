@@ -88,10 +88,20 @@ class PairingTests(unittest.TestCase):
         ):
             self.assertEqual(graphs.pair_tool_calls(messages)[0]["result"], "xxx")
 
+    def test_orphan_results_report_encountered_count(self):
+        cases = [
+            [result("a", "xxx")],
+            [assistant(call("a", {}, "id1")), result("a", "xxx", "id1"),
+             result("a", "xxx", "id1")],
+        ]
+        for messages in cases:
+            with self.assertRaisesRegex(ValueError, "orphan_tool_results=1"):
+                graphs.build_graph(row(messages))
+
     def test_reject_malformed_and_inconsistent_pairings(self):
         cases = [
             ([result("a", "xxx")], "orphan"),
-            ([assistant(call("a", {}))], "Unresolved"),
+            ([assistant(call("a", {})), {"role": "assistant", "content": "Later"}], "Unresolved"),
             ([assistant(call("a", {})), result("b", "xxx")], "orphan"),
             ([assistant(call("a", {})), result(None, "xxx")], "ambiguous"),
             ([assistant(call("a", {}, "id1")), result("b", "xxx", "id1")], "ID/name"),
@@ -111,7 +121,138 @@ class PairingTests(unittest.TestCase):
                     graphs.build_graph(row(messages))
 
 
+class TerminalResultTests(unittest.TestCase):
+    def test_one_terminal_unobserved_call(self):
+        graph = graphs.build_graph(row([assistant(call("last", {}))]))
+        node = graph["nodes"][0]
+        self.assertIsNone(node["result"])
+        self.assertIs(node["result_observed"], False)
+        self.assertIsNone(node["result_message_index"])
+        self.assertEqual(graph["stats"]["terminal_unobserved_calls"], 1)
+        self.assertEqual(graph["stats"]["trajectories_with_terminal_unobserved_calls"], 1)
+        self.assertEqual(graph["stats"]["unresolved_nonterminal_calls"], 0)
+        self.assertEqual(graph["stats"]["orphan_tool_results"], 0)
+
+    def test_several_terminal_calls_preserve_same_batch_sequence(self):
+        messages = [assistant(call("a", {}), call("b", {}), call("c", {}))]
+        graph = graphs.build_graph(row(messages))
+        self.assertEqual(graph["stats"]["terminal_unobserved_calls"], 3)
+        self.assertTrue(all(node["result_observed"] is False for node in graph["nodes"]))
+        self.assertEqual([(edge["source"], edge["target"]) for edge in graph["sequential_edges"]],
+                         [(0, 1), (1, 2)])
+
+    def test_terminal_targets_receive_dependencies_with_exact_pair_suppression(self):
+        messages = [assistant(call("lookup", {})), result("lookup", "USER123"),
+                    assistant(call("first_target", {"id": "USER123"}),
+                              call("second_target", {"id": "USER123"}))]
+        graph = graphs.build_graph(row(messages))
+        self.assertEqual([(e["source"], e["target"]) for e in graph["dependency_edges"]],
+                         [(0, 1), (0, 2)])
+        self.assertEqual(graph["sequential_edges"], [{"source": 1, "target": 2, "type": "sequence"}])
+        self.assertEqual(graph["stats"]["num_suppressed_sequential_edges"], 1)
+        self.assertEqual(graph["stats"]["terminal_unobserved_calls"], 2)
+
+    def test_terminal_nodes_cannot_supply_results(self):
+        messages = [assistant(call("a", {"id": "USER123"}), call("b", {"id": "USER123"}))]
+        graph = graphs.build_graph(row(messages))
+        self.assertEqual(graph["dependency_edges"], [])
+        self.assertEqual(graph["stats"]["candidate_dependencies"]["raw_leaf_matches"], 0)
+        # An unobserved source is also excluded explicitly in dependency_edges;
+        # a malformed artifact carrying content with a false flag is rejected.
+        graph["nodes"][0]["result"] = "USER123"
+        self.assertEqual(graphs.dependency_edges(graph["nodes"], messages)[0], [])
+        with self.assertRaisesRegex(ValueError, "Unobserved result must have null"):
+            graphs.validate_graph(graph, messages)
+
+    def test_unresolved_nonterminal_calls_fail(self):
+        cases = [
+            [assistant(call("a", {})), {"role": "user", "content": "Next"}],
+            [assistant(call("a", {})), {"role": "assistant", "content": "Next"}],
+            [assistant(call("a", {})), assistant(call("b", {}))],
+            [assistant(call("a", {}), call("b", {})), result("a", "done")],
+        ]
+        for messages in cases:
+            with self.subTest(messages=messages):
+                with self.assertRaisesRegex(ValueError, "unresolved_nonterminal_calls=1"):
+                    graphs.build_graph(row(messages))
+
+    def test_observed_null_is_distinct_from_unobserved_result(self):
+        messages = [assistant(call("a", {})), result("a", "null"), assistant(call("b", {}))]
+        graph = graphs.build_graph(row(messages))
+        observed, unobserved = graph["nodes"]
+        self.assertIsNone(observed["result"])
+        self.assertIs(observed["result_observed"], True)
+        self.assertEqual(observed["result_message_index"], 1)
+        self.assertIsNone(unobserved["result"])
+        self.assertIs(unobserved["result_observed"], False)
+        self.assertIsNone(unobserved["result_message_index"])
+
+    def test_multicall_audit_counts_messages_pairs_and_terminal_batches(self):
+        messages = [assistant(call("a", {}), call("b", {}), call("c", {})),
+                    result("a", "done"), result("b", "done"), result("c", "done"),
+                    assistant(call("d", {}), call("e", {}))]
+        stats = graphs.build_graph(row(messages))["stats"]
+        self.assertEqual(stats["assistant_messages_with_multiple_tool_calls"], 2)
+        self.assertEqual(stats["consecutive_node_pairs_same_assistant_message"], 3)
+        self.assertEqual(stats["terminal_assistant_messages_with_multiple_unobserved_calls"], 1)
+        self.assertEqual(stats["terminal_unobserved_calls"], 2)
+
+    def test_validator_rejects_invalid_observation_states(self):
+        messages = lookup_messages()[:-1]
+        base = graphs.build_graph(row(messages))
+        changes = [
+            lambda g: g["nodes"][1].update(result_message_index=0),
+            lambda g: g["nodes"][1].update(result_observed=True),
+            lambda g: g["nodes"][0].update(result_observed=False, result=None,
+                                          result_message_index=None),
+            lambda g: g["nodes"][0].update(result_observed=1),
+            lambda g: g["stats"].update(terminal_unobserved_calls=0),
+        ]
+        for change in changes:
+            graph = deepcopy(base)
+            change(graph)
+            with self.assertRaises(ValueError):
+                graphs.validate_graph(graph, messages)
+
+
 class DependencyTests(unittest.TestCase):
+    def test_out_of_order_results_use_first_available_provider(self):
+        for separate_messages in (False, True):
+            with self.subTest(separate_messages=separate_messages):
+                calls = ([assistant(call("a", {}, "id_a")), assistant(call("b", {}, "id_b"))]
+                         if separate_messages else
+                         [assistant(call("a", {}, "id_a"), call("b", {}, "id_b"))])
+                messages = [*calls, result("b", "VALUE123", "id_b"),
+                            result("a", "VALUE123", "id_a"),
+                            assistant(call("c", {"id": "VALUE123"})), result("c", "done")]
+                graph = graphs.build_graph(row(messages))
+                self.assertEqual(graph["dependency_edges"], [{
+                    "source": 1, "target": 2, "type": "dependency",
+                    "matched_values": ["VALUE123"], "temporally_adjacent": True,
+                }])
+                self.assertEqual(graph["sequential_edges"],
+                                 [{"source": 0, "target": 1, "type": "sequence"}])
+                self.assertEqual(graph["stats"]["candidate_dependencies"], {
+                    "raw_leaf_matches": 2, "filtered_non_informative": 0,
+                    "rejected_known_user_system": 0, "rejected_earlier_tool_provider": 1,
+                    "accepted_dependencies": 1,
+                })
+                wrong = deepcopy(graph)
+                wrong["dependency_edges"][0].update(source=0, temporally_adjacent=False)
+                with self.assertRaisesRegex(ValueError, "earliest observable tool provider"):
+                    graphs.validate_graph(wrong, messages)
+
+    def test_known_filter_runs_before_result_availability_choice(self):
+        messages = [assistant(call("a", {})), {"role": "user", "content": "USER123"},
+                    assistant(call("b", {})), result("b", "USER123"), result("a", "USER123"),
+                    assistant(call("target", {"id": "USER123"}))]
+        graph = graphs.build_graph(row(messages))
+        self.assertEqual([(e["source"], e["target"]) for e in graph["dependency_edges"]], [(0, 2)])
+        audit = graph["stats"]["candidate_dependencies"]
+        self.assertEqual(audit["rejected_known_user_system"], 1)
+        self.assertEqual(audit["rejected_earlier_tool_provider"], 0)
+        self.assertEqual(audit["accepted_dependencies"], 1)
+
     def test_lookup_dependency_suppresses_exact_pair_sequence(self):
         graph = graphs.build_graph(row(lookup_messages()))
         self.assertEqual(graph["dependency_edges"], [{
@@ -247,10 +388,34 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(manifest["requested_domains"], ["Airline"])
         self.assertEqual(set(self.snapshot()), {"airline.jsonl", "manifest.json"})
 
+    def test_terminal_and_multicall_counts_and_examples_in_manifest_stdout(self):
+        messages = [assistant(call("lookup", {})), result("lookup", "USER123"),
+                    assistant(call("a", {"id": "USER123"}), call("b", {"id": "USER123"}))]
+        self.write_rows([*self.rows, row(messages, "Retail", "2")])
+        manifest = graphs.build_cache(self.input, self.cache)
+        entry = manifest["domains"]["Retail"]
+        self.assertEqual(entry["num_trajectories"], 2)
+        self.assertEqual(entry["trajectories_with_terminal_unobserved_calls"], 1)
+        self.assertEqual(entry["terminal_unobserved_calls"], 2)
+        self.assertEqual(entry["unresolved_nonterminal_calls"], 0)
+        self.assertEqual(entry["orphan_tool_results"], 0)
+        self.assertEqual(entry["assistant_messages_with_multiple_tool_calls"], 1)
+        self.assertEqual(entry["consecutive_node_pairs_same_assistant_message"], 1)
+        self.assertEqual(entry["terminal_assistant_messages_with_multiple_unobserved_calls"], 1)
+        for identifiers in entry["diagnostic_examples"].values():
+            self.assertEqual(identifiers, ["retail_dialog_2"])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            graphs.print_summary(manifest)
+        for key in (*graphs.OBSERVATION_KEYS, *graphs.MULTICALL_KEYS):
+            self.assertIn(f"{key}={entry[key]}", output.getvalue())
+        self.assertIn("retail_dialog_2", output.getvalue())
+
     def test_failure_preserves_existing_cache_and_leaves_no_temporary_files(self):
         graphs.build_cache(self.input, self.cache)
         before = self.snapshot()
-        self.write_rows([self.rows[0], row([assistant(call("missing", {}))])])
+        self.write_rows([self.rows[0], row([assistant(call("missing", {})),
+                                          {"role": "assistant", "content": "Later"}])])
         with self.assertRaisesRegex(ValueError, "Unresolved"):
             graphs.build_cache(self.input, self.cache)
         self.assertEqual(before, self.snapshot())

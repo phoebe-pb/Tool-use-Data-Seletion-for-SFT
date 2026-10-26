@@ -30,10 +30,25 @@ AUDIT_KEYS = (
     "rejected_known_user_system", "rejected_earlier_tool_provider",
     "accepted_dependencies",
 )
+OBSERVATION_KEYS = (
+    "trajectories_with_terminal_unobserved_calls", "terminal_unobserved_calls",
+    "unresolved_nonterminal_calls", "orphan_tool_results",
+)
+MULTICALL_KEYS = (
+    "assistant_messages_with_multiple_tool_calls",
+    "consecutive_node_pairs_same_assistant_message",
+    "terminal_assistant_messages_with_multiple_unobserved_calls",
+)
+DIAGNOSTIC_KEYS = (OBSERVATION_KEYS[0], *MULTICALL_KEYS)
+MAX_DIAGNOSTIC_EXAMPLES = 3
 CONFIGURATION = {
     "minimum_matched_value_length": MIN_MATCHED_VALUE_LENGTH,
     "blacklist": sorted(BLACKLIST),
-    "dependency_rule": "first-observable-tool-provider-v1",
+    "dependency_rule": "first-observable-tool-provider-v2",
+    "provider_order": "minimum result_message_index after user/system-known filter",
+    "terminal_unobserved_rule": "only calls in the final trajectory message, which must be assistant",
+    "same_message_sequence_rule": "preserve sequence edges between consecutive call positions",
+    "maximum_diagnostic_examples_per_statistic": MAX_DIAGNOSTIC_EXAMPLES,
     "sequential_edge_precedence": "omit-only-exact-consecutive-dependency-pair-v1",
     "scalar_representation": "strings unchanged; finite numbers as JSON; exclude bool/null/empty",
     "matching": "exact case-sensitive scalar strings; deduplicate within each node",
@@ -142,6 +157,7 @@ def pair_tool_calls(messages):
                     "id": node_id, "position": node_id, "tool_name": name,
                     "arguments": arguments, "assistant_message_index": message_index,
                     "tool_call_index": call_index,
+                    "result": None, "result_observed": False, "result_message_index": None,
                 })
                 pending[node_id] = call_id
                 if call_id is not None:
@@ -152,18 +168,21 @@ def pair_tool_calls(messages):
             require("name" not in message or isinstance(name, str) and bool(name.strip()),
                     f"message {message_index}: invalid tool-result name")
             require(result_id is None or result_id not in result_ids,
-                    f"message {message_index}: duplicate tool-result ID {result_id!r}")
+                    f"message {message_index}: duplicate tool-result ID {result_id!r} "
+                    "(orphan_tool_results=1)")
             if result_id is not None and result_id in call_ids:
                 node_id = call_ids[result_id]
                 require(node_id in pending,
-                        f"message {message_index}: orphan/duplicate result for ID {result_id!r}")
+                        f"message {message_index}: orphan/duplicate result for ID {result_id!r} "
+                        "(orphan_tool_results=1)")
                 require(name is None or name == nodes[node_id]["tool_name"],
                         f"message {message_index}: inconsistent result ID/name")
             else:
                 require(name is not None,
                         f"message {message_index}: ambiguous result without compatible ID or name")
                 matches = [i for i in pending if nodes[i]["tool_name"] == name]
-                require(bool(matches), f"message {message_index}: orphan tool result {name!r}")
+                require(bool(matches), f"message {message_index}: orphan tool result {name!r} "
+                        "(orphan_tool_results=1)")
                 # Never fall back across conflicting explicit IDs. With no IDs
                 # on the calls, a named result may still use name/FIFO pairing.
                 require(result_id is None or all(pending[i] is None for i in matches),
@@ -171,14 +190,39 @@ def pair_tool_calls(messages):
                 node_id = matches[0]
             require("content" in message, f"message {message_index}: missing tool-result content")
             nodes[node_id]["result"] = normalize_result(message["content"])
+            nodes[node_id]["result_observed"] = True
             nodes[node_id]["result_message_index"] = message_index
             pending.pop(node_id)
             if result_id is not None:
                 result_ids.add(result_id)
-    require(not pending, "Unresolved tool calls: " + ", ".join(
+    nonterminal = [i for i in pending if nodes[i]["assistant_message_index"] != len(messages) - 1]
+    details = ", ".join(
         f"node {i} ({nodes[i]['tool_name']}, message {nodes[i]['assistant_message_index']})"
-        for i in pending))
+        for i in nonterminal)
+    require(not nonterminal,
+            f"Unresolved nonterminal tool calls (unresolved_nonterminal_calls={len(nonterminal)}): {details}")
     return nodes
+
+
+def structure_stats(nodes, messages):
+    unobserved = [node for node in nodes if not node["result_observed"]]
+    terminal = [node for node in unobserved
+                if node["assistant_message_index"] == len(messages) - 1]
+    batches = Counter(node["assistant_message_index"] for node in nodes)
+    terminal_batches = Counter(node["assistant_message_index"] for node in terminal)
+    return {
+        "trajectories_with_terminal_unobserved_calls": int(bool(terminal)),
+        "terminal_unobserved_calls": len(terminal),
+        "unresolved_nonterminal_calls": len(unobserved) - len(terminal),
+        "orphan_tool_results": (sum(message["role"] == "tool" for message in messages)
+                                - sum(node["result_observed"] for node in nodes)),
+        "assistant_messages_with_multiple_tool_calls": sum(count > 1 for count in batches.values()),
+        "consecutive_node_pairs_same_assistant_message": sum(
+            left["assistant_message_index"] == right["assistant_message_index"]
+            for left, right in zip(nodes, nodes[1:])),
+        "terminal_assistant_messages_with_multiple_unobserved_calls": sum(
+            count > 1 for count in terminal_batches.values()),
+    }
 
 
 def context_contents(messages):
@@ -201,7 +245,8 @@ def dependency_edges(nodes, messages):
         # the same assistant batch cannot consume one another's future results.
         matches = {}
         for source in range(target):
-            if nodes[source]["result_message_index"] >= destination["assistant_message_index"]:
+            if (not nodes[source]["result_observed"] or
+                    nodes[source]["result_message_index"] >= destination["assistant_message_index"]):
                 continue
             for value in sorted(arguments & result_leaves[source]):
                 matches.setdefault(value, []).append(source)
@@ -212,10 +257,17 @@ def dependency_edges(nodes, messages):
                 continue
             if value not in known_at:
                 known_at[value] = first_known_message(value, contents)
+            eligible = []
             for source in sources:
                 if known_at[value] < nodes[source]["assistant_message_index"]:
                     counts["rejected_known_user_system"] += 1
-                elif source != sources[0]:
+                else:
+                    eligible.append(source)
+            if not eligible:
+                continue
+            provider = min(eligible, key=lambda source: nodes[source]["result_message_index"])
+            for source in eligible:
+                if source != provider:
                     counts["rejected_earlier_tool_provider"] += 1
                 else:
                     counts["accepted_dependencies"] += 1
@@ -233,11 +285,24 @@ def validate_graph(graph, messages):
     require([(node["assistant_message_index"], node["tool_call_index"]) for node in nodes]
             == sorted((node["assistant_message_index"], node["tool_call_index"]) for node in nodes),
             "Nodes are out of execution order")
-    result_indices = [node["result_message_index"] for node in nodes]
+    require(all(type(node["result_observed"]) is bool for node in nodes),
+            "result_observed must be a boolean")
+    result_indices = [node["result_message_index"] for node in nodes if node["result_observed"]]
     require(len(result_indices) == len(set(result_indices)), "Tool result assigned more than once")
     for node in nodes:
-        require("result" in node and 0 <= node["assistant_message_index"]
-                < node["result_message_index"] < len(messages), "Missing/noncausal tool result")
+        if node["result_observed"]:
+            index = node["result_message_index"]
+            require("result" in node and type(index) is int
+                    and 0 <= node["assistant_message_index"] < index < len(messages)
+                    and messages[index]["role"] == "tool", "Missing/noncausal observed tool result")
+        else:
+            require(node["result"] is None and node["result_message_index"] is None,
+                    "Unobserved result must have null content and message index")
+            require(node["assistant_message_index"] == len(messages) - 1
+                    and messages[-1]["role"] == "assistant",
+                    "Unresolved nonterminal tool call")
+    require(set(result_indices) == {i for i, message in enumerate(messages) if message["role"] == "tool"},
+            "Orphan tool results in graph")
     arguments = [set(scalar_leaves(node["arguments"])) for node in nodes]
     results = [set(scalar_leaves(node["result"])) for node in nodes]
     contents = context_contents(messages)
@@ -260,7 +325,8 @@ def validate_graph(graph, messages):
             values = edge["matched_values"]
             require(bool(values) and values == sorted(set(values)), "Empty/unstable matched values")
             require(edge["temporally_adjacent"] == (target == source + 1), "Invalid adjacency flag")
-            require(nodes[source]["result_message_index"] < nodes[target]["assistant_message_index"],
+            require(nodes[source]["result_observed"] and
+                    nodes[source]["result_message_index"] < nodes[target]["assistant_message_index"],
                     "Dependency result was not observable to destination")
             for value in values:
                 require(informative(value) and value in arguments[target] and value in results[source],
@@ -269,14 +335,20 @@ def validate_graph(graph, messages):
                     known_at[value] = first_known_message(value, contents)
                 require(known_at[value] >= nodes[source]["assistant_message_index"],
                         "Dependency value was known before source call")
-                require(not any(value in results[i] and nodes[i]["result_message_index"]
-                                < nodes[target]["assistant_message_index"] for i in range(source)),
+                eligible = [i for i in range(target) if nodes[i]["result_observed"]
+                            and value in results[i]
+                            and nodes[i]["result_message_index"] < nodes[target]["assistant_message_index"]
+                            and known_at[value] >= nodes[i]["assistant_message_index"]]
+                require(source == min(eligible, key=lambda i: nodes[i]["result_message_index"]),
                         "Dependency does not use earliest observable tool provider")
         pairs[kind] = seen
     require(not pairs["sequence"] & pairs["dependency"], "Overlapping dependency/sequential edges")
     adjacent = {(i, i + 1) for i in range(size - 1)}
     require(pairs["sequence"] == adjacent - pairs["dependency"], "Missing/extra sequential edges")
     stats = graph["stats"]
+    require(all(type(stats[key]) is int and stats[key] == expected
+                for key, expected in structure_stats(nodes, messages).items()),
+            "Result observation/multi-call statistics mismatch")
     require(stats["num_nodes"] == size
             and stats["num_dependency_edges"] == len(pairs["dependency"])
             and stats["num_sequential_edges"] == len(pairs["sequence"])
@@ -312,6 +384,7 @@ def build_graph(row):
                 "num_sequential_edges": len(sequences),
                 "num_suppressed_sequential_edges": max(0, len(nodes) - 1) - len(sequences),
                 "candidate_dependencies": counts,
+                **structure_stats(nodes, messages),
             },
         }
         validate_graph(graph, messages)
@@ -394,7 +467,7 @@ def build_cache(input_path=DEFAULT_INPUT, cache=DEFAULT_CACHE, domains=V1_DOMAIN
                 rows[domain][sid] = row
     for domain in domains:
         require(sorted(rows[domain]) == candidates[domain], f"{domain}: candidate IDs changed")
-    manifest = {"version": 1, "graph_schema": "action-flow-graph-v1", "stage": "constructed",
+    manifest = {"version": 2, "graph_schema": "action-flow-graph-v2", "stage": "constructed",
                 "input": records[0], "sources": records[1:], "requested_domains": domains,
                 "configuration": CONFIGURATION, "domains": {}}
     cache.mkdir(parents=True, exist_ok=True)
@@ -405,6 +478,7 @@ def build_cache(input_path=DEFAULT_INPUT, cache=DEFAULT_CACHE, domains=V1_DOMAIN
         for domain in domains:
             path = staged / f"{domain.lower()}.jsonl"
             totals, audit = Counter(), Counter(dict.fromkeys(AUDIT_KEYS, 0))
+            examples = {key: [] for key in DIAGNOSTIC_KEYS}
             node_counts, dependency_counts = [], []
             with path.open("w", encoding="utf-8", newline="\n") as stream:
                 for sid in candidates[domain]:
@@ -413,6 +487,9 @@ def build_cache(input_path=DEFAULT_INPUT, cache=DEFAULT_CACHE, domains=V1_DOMAIN
                     totals.update({key: value for key, value in stats.items()
                                    if key != "candidate_dependencies"})
                     audit.update(stats["candidate_dependencies"])
+                    for key, identifiers in examples.items():
+                        if stats[key] and len(identifiers) < MAX_DIAGNOSTIC_EXAMPLES:
+                            identifiers.append(sid)
                     node_counts.append(stats["num_nodes"])
                     dependency_counts.append(stats["num_dependency_edges"])
                     stream.write(encoded(graph))
@@ -428,6 +505,7 @@ def build_cache(input_path=DEFAULT_INPUT, cache=DEFAULT_CACHE, domains=V1_DOMAIN
             manifest["domains"][domain] = {
                 "num_trajectories": len(saved_ids), "num_zero_tool_trajectories": node_counts.count(0),
                 **dict(totals), "candidate_dependencies": dict(audit),
+                "diagnostic_examples": examples,
                 "nodes_per_trajectory": distribution(node_counts),
                 "dependency_edges_per_trajectory": distribution(dependency_counts),
                 "graphs": {"path": path.name, "sha256": digest(path)},
@@ -449,6 +527,15 @@ def print_summary(manifest):
             dist = entry[key]
             print(f"  {label}: min={dist['min']}, p50={dist['p50']}, p95={dist['p95']}, "
                   f"max={dist['max']}, mean={dist['mean']:.3f}")
+    for label, keys in (("Result observation audit", OBSERVATION_KEYS),
+                        ("Same-assistant-message multi-call audit", MULTICALL_KEYS)):
+        print(label + ":")
+        for domain, entry in manifest["domains"].items():
+            print(f"  {domain}: " + "; ".join(f"{key}={entry[key]}" for key in keys))
+            for key in keys:
+                examples = entry["diagnostic_examples"].get(key, [])
+                if examples:
+                    print(f"    {key} examples: " + ", ".join(examples))
     print("Candidate dependency stages: distinct (source, target, value); accepted values aggregate into edges")
     for domain, entry in manifest["domains"].items():
         audit = entry["candidate_dependencies"]
