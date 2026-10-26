@@ -10,7 +10,7 @@
   "world_size": 1,
   "seed": 0,
   "trajectories": 96,
-  "supervised_tokens_total": 144095,
+  "supervised_tokens_total": 247428,
   "micro_batches_per_epoch": 96,
   "optimizer_steps_per_epoch": 48,
   "total_optimizer_steps": 144,
@@ -28,7 +28,7 @@
   "source_sha256_before": "daee525ea97c36173e21c055a0a6b4bc5b43b1e39852c0adf8457f4c42eaf40e",
   "renderer_sha256_before": "5b6e6deb5749740ad794dfc37f90a4223fff0ed85d1168f2fdddcf77305bd345",
   "ids": "/workspace/pb/.cache/ours/sft_ids/airline_retail_5pct_seed0_ids.txt",
-  "ids_sha256_before": "d1e9835d76b0021fc41d557cc45fc867649182a8892c5e1344260b2d2de8df15",
+  "ids_sha256_before": "334a48efa9dfb056feab984361e1ea922e28a8b558e43cacf0ab038934e5ba6b",
   "config_sha256_before": "3b84f5bbd9f8591f016b8e056fb4f73f0dc7bc63e2c9c9c76931790b99b8d99e",
   "frozen_config": {
     "model": {
