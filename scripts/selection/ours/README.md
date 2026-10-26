@@ -293,3 +293,65 @@ repeated-motif counts, helper restoration, and reuse of all three depth prefixes
 with only one official hash call. The compatibility fix distinguishes the
 single-edge reversal that collided under unpatched NetworkX 3.7. See the
 [official function documentation](https://networkx.org/documentation/stable/reference/algorithms/generated/networkx.algorithms.graph_hashing.weisfeiler_lehman_subgraph_hashes.html).
+
+## Dataset-level WL structural sanity analysis
+
+Consume the frozen graph/WL caches without rebuilding either stage:
+
+```bash
+python3 -m scripts.selection.ours.analyze_wl_sanity
+python3 -m scripts.selection.ours.analyze_wl_sanity \
+  --graph-cache-dir .cache/ours/action_graphs --wl-cache-dir .cache/ours/wl_features \
+  --output-dir .cache/ours/wl_sanity --domains Airline Retail \
+  --sample-size 20 --shared-examples 3 --shared-features 5
+```
+
+The analysis itself uses only Python's standard library and pure frozen
+validation/truncation helpers; it does not import NetworkX or hash graphs.
+Its tests use synthetic caches created with the pinned WL environment:
+
+```bash
+python3 -m unittest scripts.selection.ours.test_analyze_wl_sanity
+```
+
+The output directory contains `summary.json`, `summary.md`,
+`trajectory_stats.jsonl` (all trajectories), and `inspection.jsonl` (up to 20
+SHA256-ranked trajectories per domain). The summary records input/source hashes,
+the frozen WL configuration, analysis settings, and output hashes. Reports
+publish via staging and rollback, with `summary.json` last; reruns are
+byte-identical. Output cannot be inside either frozen cache. Input hashes,
+schema, directed-prefix compatibility metadata, IDs/order, counts, nodes,
+feature invariants, and domain vocabularies are checked before publication.
+
+Document frequency counts each feature key once per trajectory, independently
+within each domain. Exact depths 0–3 and cumulative depths H=1/2/3 each report
+vocabulary size; counts/ratios for df=1, df=2, df<=2, df<=5; median, p90, and
+maximum df. Ratios use vocabulary size as denominator. Per-trajectory statistics
+record node count, unique features, raw counts, singleton counts/fractions, and
+the empty-set gain `sum_f ln(1 + log2(1 + raw_count_f))` at every H. Singleton
+means df=1 within the whole domain. No length normalization is applied.
+
+Distribution summaries include min/median/p90/p95/max/mean. Medians average
+the middle two values for even populations; percentiles use nearest rank.
+Empty graphs have singleton fraction and gain zero. Correlations include all
+trajectories and report Pearson and Spearman for nodes versus unique features,
+nodes versus gain, and unique features versus gain. Spearman uses average ranks
+for ties. Constant vectors or fewer than two observations yield null rather
+than an invented coefficient. Empty vocabularies have zero ratios and null
+median/p90/max df.
+
+Inspection ranking hashes compact UTF-8 JSON `["wl-sanity-v1", domain, ID]`
+with a final newline; digest order and ID tie-break determine the sample. Each
+sample exposes only tool names, edge endpoints/types, and derived statistics.
+Concrete arguments, results, and dependency matched values are excluded.
+For the first three sampled IDs, an inverted feature index finds one peer
+with the most shared depth-1/2/3 feature keys, with sample hash then ID ties.
+Up to five common keys are shown, ranked by depth descending, df descending,
+then key. This is a sparse manual inspection aid; no pairwise similarity
+matrix, selector, gradient, or objective change is implemented.
+
+Interpret vocabulary singleton rates alongside per-trajectory singleton
+fractions: rare vocabulary can coexist with substantial shared structure.
+High initial gain/length correlation concerns the empty set and does not
+establish how later greedy steps behave after coverage accumulates. The
+analysis does not automatically choose or freeze a WL depth.
